@@ -21,6 +21,11 @@
   }
   * { box-sizing: border-box; }
   body {
+    <form action="https://formspree.io/f/xkjreeob" method="POST">
+  <input type="email" name="email" required />
+  <textarea name="message" required></textarea>
+  <button type="submit">Send</button>
+</form>
     margin: 0; padding: 18px; min-height: 100vh;
     font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
     color: var(--text);
@@ -32,11 +37,7 @@
     background-attachment: fixed;
     overflow-x: hidden;
   }
-<form action="https://formspree.io/f/xkjreeob" method="POST">
-  <input type="email" name="email" required />
-  <textarea name="message" required></textarea>
-  <button type="submit">Send</button>
-</form>
+  
   /* خلفية رسومات خطية خفيفة: صورة واحدة مكررة (بدون أنيميشن) عشان متبطّأش الموبايل */
   .bg-art {
     position: fixed; inset: 0; z-index: 0; pointer-events: none;
