@@ -179,6 +179,15 @@
   .modal .status.err { color: #fca5a5; }
   .modal .status.ok { color: #86efac; }
 
+  /* مايك جوه كل مربع كتابة (بند 21) */
+  .field-wrap { position: relative; }
+  .field-wrap textarea { padding-bottom: 46px; }
+  .field-mic {
+    position: absolute; left: 8px; bottom: 8px; width: auto; margin: 0; padding: 6px 11px;
+    font-size: 16px; background: rgba(120,150,255,.16); color: var(--text); border-radius: 10px;
+  }
+  .field-mic.rec { background: #ef4444; color: #fff; font-size: 13px; animation: pulse 1.2s infinite; }
+
   @media (max-width: 560px) {
     body { padding: 10px; } .box { padding: 16px; }
     .head h1.brand { font-size: 26px; }
@@ -186,7 +195,7 @@
     #modelCard .phones svg { height: 100px; }
     .bg-art { background-size: 220px 220px; }
   }
-  @media (prefers-reduced-motion: reduce) { .dots i, #micBtn.rec { animation: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .dots i, #micBtn.rec, .field-mic.rec { animation: none; opacity: 1; } }
 </style>
 </head>
 <body>
@@ -246,6 +255,8 @@
   <div id="chat">
     <div class="chat-top">
       <div class="grp">
+        <button id="backBtn" class="copy-btn" type="button">↩ اختيار جهاز تاني</button>
+        <button id="suggestBtn2" class="copy-btn" type="button">💡 اقتراح لتطوير الموقع</button>
         <button id="unsolvedBtn" class="mini-btn bad" type="button">المشكلة ماتحلتش معايا</button>
         <button id="solvedBtn" class="mini-btn good" type="button">اتحلت ✅</button>
       </div>
@@ -319,6 +330,19 @@
     <div class="row">
       <button id="muSend" type="button">إرسال</button>
       <button id="muCancel" class="cancel" type="button">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-back" id="modalSolved" role="dialog" aria-modal="true" aria-labelledby="svTitle">
+  <div class="modal">
+    <h3 id="svTitle">الحمد لله! 🎉</h3>
+    <p class="sub">قولّنا إيه اللي حلها؟</p>
+    <textarea id="svMsg" maxlength="1000"></textarea>
+    <div class="status" id="svStatus"></div>
+    <div class="row">
+      <button id="svSend" type="button">إرسال</button>
+      <button id="svSkip" class="cancel" type="button">تخطي</button>
     </div>
   </div>
 </div>
@@ -407,7 +431,8 @@
   function isSafeHex(v) {
     return typeof v === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(v);
   }
-      function phoneSVG(c1, c2, side) {
+
+  function phoneSVG(c1, c2, side) {
     const safe1 = isSafeHex(c1) ? c1 : '#475569';
     const safe2 = isSafeHex(c2) ? c2 : '#94a3b8';
     const id = side + Math.random().toString(36).slice(2, 7);
@@ -453,6 +478,8 @@
   let lastBotReply = '';
   let learn = null;      // حالة التعلّم اللي بيرجعها السيرفر (من غير بيانات شخصية)
   let errEl = null;
+  let sid = 0;           // رقم الجلسة: أي رد متأخر من جلسة قديمة بيتتجاهل
+  let solvedSent = false;
 
   function setBusy(busy) {
     sendBtn.disabled = busy;
@@ -528,6 +555,33 @@
     endedEl.style.display = 'block';
     showResultButtons();
   }
+
+  /* ===== بند 17: اختيار جهاز تاني من جوه الشات من غير ريفرش ===== */
+  function resetToSetup() {
+    sid++;
+    cancelRec();
+    hideThinking();
+    info = {}; messages = []; pendingImage = null; followups = 0;
+    lastBotReply = ''; learn = null; errEl = null; solvedSent = false;
+    logEl.innerHTML = ''; textEl.value = '';
+    previewBox.style.display = 'none'; counterEl.style.display = 'none';
+    composerEl.style.display = ''; endedEl.style.display = 'none';
+    unsolvedBtn.style.display = 'none'; solvedBtn.style.display = 'none';
+    solvedBtn.disabled = false; solvedBtn.textContent = 'اتحلت ✅';
+    setBusy(false);
+    document.querySelectorAll('.modal-back.open').forEach(m => m.classList.remove('open'));
+    document.getElementById('chat').style.display = 'none';
+    document.getElementById('setup').style.display = '';
+    document.body.classList.remove('chatting');
+    brandEl.selectedIndex = 0; loadModels();
+    document.getElementById('os').value = '';
+    faultCatEl.value = ''; faultEl.innerHTML = ''; faultWrap.style.display = 'none';
+    document.getElementById('desc').value = '';
+    setupMsg.textContent = '';
+    window.scrollTo(0, 0);
+  }
+  document.getElementById('backBtn').addEventListener('click', resetToSetup);
+  document.getElementById('suggestBtn2').addEventListener('click', () => document.getElementById('suggestBtn').click());
 
   function shrinkImage(file) {
     return new Promise((resolve, reject) => {
@@ -623,9 +677,11 @@
   }
 
   async function ask() {
+    const mySid = sid;
     setBusy(true);
     showThinking();
     const data = await askDiagnose({ ...info, messages, learn });
+    if (mySid !== sid) return;
     hideThinking();
 
     if (data.error) {
@@ -659,6 +715,10 @@
     if (isMissingSelected()) { document.getElementById('missingBtn').click(); return; }
     if (!faultCatEl.value || !faultEl.value) {
       setupMsg.textContent = 'اختار فئة العيب وبعدها العيب بالتحديد الأول.';
+      return;
+    }
+    if (/هكتب/.test(faultEl.value) && !document.getElementById('desc').value.trim()) {
+      setupMsg.textContent = 'اكتب المشكلة في خانة الشرح الأول.';
       return;
     }
     info = {
@@ -695,6 +755,8 @@
   }
 
   function send() {
+    // بند 22: لو التسجيل شغال، "إرسال" بيوقّفه ويحوّله لنص ويبعته للوكيل على طول
+    if (rec && rec.state === 'recording' && !recTarget) { stopRec(); return; }
     const t = textEl.value.trim();
     const img = pendingImage;
     if (submitUser(t, img, false)) {
@@ -719,15 +781,27 @@
     } catch (_) {}
   });
 
-  /* ===== الرسائل الصوتية (البند 8): تسجيل ثم تحويل لنص ثم إرسال للوكيل ===== */
+  /* ===== الرسائل الصوتية (بنود 8 و21 و22) ===== */
   let rec = null, recChunks = [], recStream = null, recTimer = null, recStart = 0;
+  let recTarget = null;   // null = الشات (يتبعت للوكيل) | عنصر textarea = يتكتب جواه
+  let recBtn = micBtn;
+  let recCancel = false;
 
   function fmtTime(ms) {
     const s = Math.floor(ms / 1000);
     return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   }
 
-  async function startRec() {
+  function stopRec() {
+    if (rec && rec.state !== 'inactive') rec.stop();
+  }
+
+  function cancelRec() {
+    if (rec && rec.state === 'recording') { recCancel = true; rec.stop(); }
+  }
+
+  async function startRec(btn, target) {
+    recBtn = btn; recTarget = target || null;
     if (!navigator.mediaDevices || !window.MediaRecorder) {
       addMsg('المتصفح ده مش بيدعم تسجيل الصوت، اكتب رسالتك.', 'bot', null, true);
       return;
@@ -744,16 +818,13 @@
     rec.onstop = onRecStop;
     rec.start();
     recStart = Date.now();
-    micBtn.classList.add('rec');
-    micBtn.textContent = '⏹ 0:00';
+    btn.classList.add('rec');
+    btn.textContent = '⏹ 0:00';
     recTimer = setInterval(() => {
       const ms = Date.now() - recStart;
-      micBtn.textContent = '⏹ ' + fmtTime(ms);
+      btn.textContent = '⏹ ' + fmtTime(ms);
       if (ms >= REC_MAX_MS) stopRec();
     }, 300);
-  }
-  function stopRec() {
-    if (rec && rec.state !== 'inactive') rec.stop();
   }
 
   function writeStr(v, o, s) { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); }
@@ -802,20 +873,33 @@
     return btoa(bin);
   }
 
+  function flashMic(btn) {
+    btn.textContent = '⚠️';
+    setTimeout(() => { btn.textContent = '🎤'; }, 1500);
+  }
+
   async function onRecStop() {
     clearInterval(recTimer); recTimer = null;
-    micBtn.classList.remove('rec');
-    micBtn.textContent = '🎤';
+    const btn = recBtn, target = recTarget, chat = !target, mySid = sid;
+    btn.classList.remove('rec');
+    btn.textContent = '🎤';
     if (recStream) { recStream.getTracks().forEach(t => t.stop()); recStream = null; }
     const dur = Date.now() - recStart;
     const blob = new Blob(recChunks, { type: (rec && rec.mimeType) || 'audio/webm' });
     rec = null;
+    if (recCancel) { recCancel = false; return; }
     if (dur < 700 || blob.size < 1000) {
-      addMsg('التسجيل قصير أوي، جرّب تاني.', 'bot', null, true);
+      if (chat) addMsg('التسجيل قصير أوي، جرّب تاني.', 'bot', null, true);
+      else flashMic(btn);
       return;
     }
-    setBusy(true);
-    const wait = addMsg('بحوّل صوتك لنص...', 'bot');
+    let wait = null;
+    if (chat) { setBusy(true); wait = addMsg('بحوّل صوتك لنص...', 'bot'); }
+    else { btn.disabled = true; btn.textContent = '…'; }
+    const done = () => {
+      if (wait) wait.remove();
+      if (chat) setBusy(false); else { btn.disabled = false; btn.textContent = '🎤'; }
+    };
     try {
       const audio = await blobToWavBase64(blob);
       const res = await fetch('/api/transcribe', {
@@ -824,23 +908,50 @@
         body: JSON.stringify({ audio, mimeType: 'audio/wav' })
       });
       const j = await res.json();
-      wait.remove();
-      setBusy(false);
+      if (mySid !== sid) return;
+      done();
       if (j.error || !j.text) {
-        addMsg((j && j.error) || 'معرفتش أحوّل الصوت لنص، جرّب تاني.', 'bot', null, true);
+        if (chat) addMsg((j && j.error) || 'معرفتش أحوّل الصوت لنص، جرّب تاني.', 'bot', null, true);
+        else flashMic(btn);
         return;
       }
-      submitUser(j.text, null, true);
+      if (chat) {
+        submitUser(j.text, null, true);
+      } else {
+        // بند 21: النص يتكتب جوه نفس الحقل بدل ما يتبعت للوكيل
+        target.value = (target.value.trim() ? target.value.trim() + ' ' : '') + j.text;
+        target.focus();
+      }
     } catch (e) {
-      wait.remove();
-      setBusy(false);
-      addMsg('معرفتش أحوّل الصوت لنص، جرّب تاني أو اكتب رسالتك.', 'bot', null, true);
+      if (mySid !== sid) return;
+      done();
+      if (chat) addMsg('معرفتش أحوّل الصوت لنص، جرّب تاني أو اكتب رسالتك.', 'bot', null, true);
+      else flashMic(btn);
     }
   }
 
   micBtn.addEventListener('click', () => {
-    if (rec && rec.state === 'recording') stopRec(); else startRec();
+    if (rec && rec.state === 'recording') { if (recBtn === micBtn) stopRec(); return; }
+    if (rec) return;
+    startRec(micBtn, null);
   });
+
+  // مايك جوه كل مربع كتابة
+  function addFieldMic(ta) {
+    const w = document.createElement('div');
+    w.className = 'field-wrap';
+    ta.parentNode.insertBefore(w, ta);
+    w.appendChild(ta);
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'field-mic'; b.textContent = '🎤'; b.title = 'اكتب بصوتك';
+    w.appendChild(b);
+    b.addEventListener('click', () => {
+      if (rec && rec.state === 'recording') { if (recBtn === b) stopRec(); return; }
+      if (rec) return;
+      startRec(b, ta);
+    });
+  }
+  ['desc', 'svMsg', 'muMsg', 'mmMsg', 'msMsg'].forEach(id => addFieldMic(document.getElementById(id)));
 
   /* ===== إرسال الاقتراحات والموديلات الناقصة والمشاكل غير المحلولة ===== */
   async function sendFeedback(payload, statusEl, sendButton, onDone) {
@@ -928,12 +1039,14 @@
   });
 
   // نتيجة الحالة بضغطة زرار (بتتسجل في الـ KV من غير أي بيانات شخصية)
-  function sendOutcome(signal) {
-    if (!learn || !learn.fp) return;
+  function sendOutcome(signal, solution) {
     fetch('/api/outcome', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ signal, learn, brand: info.brand, model: info.model, fault: info.fault })
+      body: JSON.stringify({
+        signal, learn, solution: solution || '',
+        brand: info.brand, model: info.model, os: info.os, fault: info.fault
+      })
     }).then(r => r.json()).then(j => { if (j && j.learn) learn = j.learn; }).catch(() => {});
   }
 
@@ -943,10 +1056,25 @@
     sendOutcome('unsolved');
   });
 
-  solvedBtn.addEventListener('click', () => {
-    sendOutcome('solved');
+  // 4) بند 20: اتحلت ✅ بتفتح نافذة "قولّنا إيه اللي حلها؟"
+  function markSolved(text) {
+    if (solvedSent) return;
+    solvedSent = true;
+    sendOutcome('solved', text || '');
     solvedBtn.textContent = 'الحمد لله ✓';
     solvedBtn.disabled = true;
+  }
+  // تخطي أو قفل النافذة من غير كتابة = اتحلت من غير تفاصيل
+  const sv = bindModal(solvedBtn, 'modalSolved', 'svSkip', () => {
+    document.getElementById('svStatus').textContent = '';
+  }, () => markSolved(''));
+  document.getElementById('svSend').addEventListener('click', () => {
+    const t = document.getElementById('svMsg').value.trim();
+    const st = document.getElementById('svStatus');
+    markSolved(t);
+    st.className = 'status ok';
+    st.textContent = 'تم الإرسال، شكرًا ليك.';
+    setTimeout(() => { sv.close(); st.textContent = ''; document.getElementById('svMsg').value = ''; }, 900);
   });
 
   function buildConversation() {
@@ -970,7 +1098,8 @@
     });
   });
 
-  restartBtn.addEventListener('click', () => location.reload());
+  restartBtn.addEventListener('click', resetToSetup);
 </script>
 </body>
 </html>
+  
