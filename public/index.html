@@ -3,7 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>فني صيانة الهواتف</title>
+<title>DOOZ FIX PHONE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;800&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg: #070b1a;
@@ -29,13 +32,14 @@
     background-attachment: fixed;
     overflow-x: hidden;
   }
-  .bg-art { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
-  .bg-art svg { position: absolute; opacity: .13; }
-  .a1 { top: 6%; right: 4%; width: 90px; transform: rotate(14deg); }
-  .a2 { top: 40%; left: 3%; width: 70px; transform: rotate(-18deg); }
-  .a3 { bottom: 8%; right: 10%; width: 110px; transform: rotate(8deg); }
-  .a4 { top: 70%; left: 18%; width: 60px; transform: rotate(25deg); }
-  .a5 { top: 18%; left: 28%; width: 50px; transform: rotate(-8deg); }
+
+  /* خلفية رسومات خطية خفيفة: صورة واحدة مكررة (بدون أنيميشن) عشان متبطّأش الموبايل */
+  .bg-art {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    opacity: .2; background-repeat: repeat; background-size: 260px 260px;
+    background-position: 20px 30px;
+  }
+
   .box {
     position: relative; z-index: 1;
     max-width: 780px; margin: 0 auto; padding: 22px;
@@ -46,13 +50,23 @@
     box-shadow: 0 20px 60px rgba(0,0,0,.45);
   }
   .head { text-align: center; margin-bottom: 18px; }
-  .head h1 {
-    margin: 0 0 6px; font-size: 30px;
-    background: linear-gradient(90deg, var(--cyan), var(--violet), var(--pink));
+  .head h1.brand {
+    margin: 0; direction: ltr;
+    font-family: 'Poppins', 'Segoe UI', Arial, sans-serif;
+    font-weight: 800; font-size: 32px; letter-spacing: .14em;
+    background: linear-gradient(90deg, var(--cyan), var(--violet) 55%, var(--pink));
     -webkit-background-clip: text; background-clip: text; color: transparent;
   }
-  .head p { margin: 0; color: var(--muted); font-size: 14px; }
+  .head .tagline {
+    margin: 4px 0 10px; font-size: 13px; color: var(--muted); letter-spacing: .02em;
+  }
+  .head p { margin: 0; color: var(--text); opacity: .85; font-size: 14px; }
   label { display: block; margin: 14px 0 6px; font-weight: bold; font-size: 14px; color: var(--muted); }
+  .opt {
+    display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 999px;
+    font-size: 12px; font-weight: bold; color: var(--cyan);
+    background: rgba(34,211,238,.12); border: 1px solid rgba(34,211,238,.35);
+  }
   .hint { margin: -2px 0 8px; font-size: 12.5px; color: var(--amber); line-height: 1.7; }
   select, input, textarea {
     width: 100%; padding: 13px 14px; font-size: 16px; font-family: inherit;
@@ -83,17 +97,33 @@
   #modelCard .info b { display: block; font-size: 18px; margin-bottom: 4px; }
   #modelCard .info span { color: var(--muted); font-size: 13px; }
 
-  #chat { display: none; }
-  .chat-top { display: flex; justify-content: flex-end; margin-bottom: 6px; }
-  .copy-btn {
-    width: auto; margin: 0; padding: 7px 14px; font-size: 13px;
-    background: rgba(120,150,255,.16); color: var(--text); border-radius: 10px;
+  #setupMsg { min-height: 20px; margin-top: 10px; font-size: 13.5px; color: #fca5a5; text-align: center; }
+
+  /* الشات: بياخد طول الشاشة كلها تقريبًا */
+  #chat { display: none; flex-direction: column; height: calc(100vh - 120px); height: calc(100dvh - 120px); min-height: 420px; max-height: 860px; }
+  body.chatting { padding: 10px; }
+  body.chatting .box { padding: 14px; }
+  body.chatting .head { margin-bottom: 8px; }
+  body.chatting .head h1.brand { font-size: 22px; }
+  body.chatting .head .tagline, body.chatting .head p { display: none; }
+
+  .chat-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+  .chat-top .grp { display: flex; gap: 6px; flex-wrap: wrap; }
+  .copy-btn, .mini-btn {
+    width: auto; margin: 0; padding: 6px 12px; font-size: 12.5px; border-radius: 10px;
+    background: rgba(120,150,255,.16); color: var(--text);
   }
-  #log { height: 52vh; overflow-y: auto; padding: 8px 2px; scroll-behavior: smooth; }
+  .mini-btn { display: none; border: 1px dashed var(--line); background: rgba(120,150,255,.1); }
+  .mini-btn.bad { color: #fca5a5; }
+  .mini-btn.good { color: #86efac; }
+
+  #log { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 2px; scroll-behavior: smooth; }
   .msg { max-width: 86%; padding: 11px 15px; border-radius: 16px; margin: 9px 0; line-height: 1.9; white-space: pre-wrap; word-wrap: break-word; }
   .bot { background: rgba(8,12,30,.85); border: 1px solid var(--line); margin-left: auto; border-top-right-radius: 4px; }
   .me { background: linear-gradient(135deg, var(--cyan), var(--violet)); color: #06101f; margin-right: auto; border-top-left-radius: 4px; font-weight: 600; }
   .err-msg { border-color: rgba(239,68,68,.55); color: #fca5a5; }
+  .err-msg .code { display: block; margin-top: 4px; font-size: 11.5px; opacity: .65; }
+  .err-msg .retry { width: auto; margin: 10px 0 0; padding: 8px 18px; font-size: 14px; color: #06101f; background: linear-gradient(90deg, var(--amber), var(--pink)); }
   .msg img { max-width: 100%; border-radius: 10px; display: block; margin-bottom: 6px; }
 
   .thinking { display: flex; align-items: center; gap: 12px; color: var(--muted); }
@@ -102,14 +132,16 @@
   .dots i:nth-child(2) { background: var(--violet); animation-delay: .18s; }
   .dots i:nth-child(3) { background: var(--pink); animation-delay: .36s; }
   @keyframes bounce { 0%, 80%, 100% { transform: scale(.5); opacity: .4; } 40% { transform: scale(1); opacity: 1; } }
-#counter { display: none; text-align: center; font-size: 13px; color: var(--amber); margin: 6px 0 2px; }
+  #counter { display: none; text-align: center; font-size: 13px; color: var(--amber); margin: 6px 0 2px; }
 
   #composer { margin-top: 10px; padding: 10px; background: rgba(8,12,30,.7); border: 1px solid var(--line); border-radius: 16px; }
-  #composer textarea { min-height: 78px; max-height: 200px; border: none; background: transparent; padding: 6px 8px; box-shadow: none; resize: none; }
+  #composer textarea { min-height: 64px; max-height: 160px; border: none; background: transparent; padding: 6px 8px; box-shadow: none; resize: none; }
   #composer textarea:focus { box-shadow: none; }
   #tools { display: flex; gap: 10px; align-items: center; }
   #tools button { margin: 0; width: auto; padding: 11px 22px; }
-  #camBtn { background: rgba(120,150,255,.16); color: var(--text); font-size: 20px; padding: 9px 16px !important; }
+  #camBtn, #micBtn { background: rgba(120,150,255,.16); color: var(--text); font-size: 20px; padding: 9px 16px !important; }
+  #micBtn.rec { background: #ef4444; color: #fff; font-size: 15px; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .65; } }
   #send { flex: 1; }
   #preview { display: none; align-items: center; gap: 10px; margin-bottom: 8px; }
   #preview img { height: 56px; border-radius: 8px; }
@@ -119,15 +151,12 @@
   #ended h3 { margin: 0 0 6px; color: var(--amber); }
   #ended p { margin: 0 0 4px; color: var(--muted); }
 
-
-  /* ===== أزرار ثانوية ونوافذ الإرسال ===== */
   .ghost-btn {
     background: rgba(120,150,255,.12); color: var(--text);
     border: 1px dashed var(--line); margin-top: 12px;
   }
   .link-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
   .link-row button { flex: 1; min-width: 140px; margin-top: 0; padding: 10px; font-size: 14px; }
-  #unsolvedBtn { display: none; }
 
   .modal-back {
     display: none; position: fixed; inset: 0; z-index: 50;
@@ -152,15 +181,17 @@
 
   @media (max-width: 560px) {
     body { padding: 10px; } .box { padding: 16px; }
+    .head h1.brand { font-size: 26px; }
     #modelCard { flex-direction: column; text-align: center; }
     #modelCard .phones svg { height: 100px; }
+    .bg-art { background-size: 220px 220px; }
   }
-  @media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .dots i, #micBtn.rec { animation: none; opacity: 1; } }
 </style>
 </head>
 <body>
 
-<!-- فورم مخفي: ضروري لكي يتعرف نتلايفاي على نموذج الاقتراحات والموديلات الناقصة (الطريقة الاحتياطية) -->
+<!-- فورم مخفي قديم من أيام نتلايفاي (الإرسال دلوقتي بيتم عن طريق /api/feedback) -->
 <form name="feedback" data-netlify="true" netlify-honeypot="bot-field" hidden>
   <input name="bot-field">
   <input name="type">
@@ -171,17 +202,12 @@
   <textarea name="conversation"></textarea>
 </form>
 
-<div class="bg-art" aria-hidden="true">
-  <svg class="a1" viewBox="0 0 64 110" fill="none" stroke="#22d3ee" stroke-width="3"><rect x="6" y="4" width="52" height="102" rx="10"/><rect x="26" y="9" width="12" height="4" rx="2"/></svg>
-  <svg class="a2" viewBox="0 0 100 100" fill="none" stroke="#8b5cf6" stroke-width="6"><circle cx="50" cy="50" r="16"/><path d="M50 8v14M50 78v14M8 50h14M78 50h14M20 20l10 10M70 70l10 10M80 20L70 30M30 70L20 80"/></svg>
-  <svg class="a3" viewBox="0 0 64 110" fill="none" stroke="#f472b6" stroke-width="3"><rect x="6" y="4" width="52" height="102" rx="10"/><circle cx="22" cy="20" r="6"/><circle cx="40" cy="20" r="6"/></svg>
-  <svg class="a4" viewBox="0 0 100 100" fill="none" stroke="#fbbf24" stroke-width="7"><path d="M70 14a22 22 0 0 0-26 28L14 72l14 14 30-30a22 22 0 0 0 28-26l-14 14-12-4-4-12z"/></svg>
-  <svg class="a5" viewBox="0 0 100 60" fill="none" stroke="#22d3ee" stroke-width="5"><rect x="4" y="10" width="82" height="40" rx="6"/><rect x="86" y="22" width="10" height="16" rx="3"/><path d="M18 22h30"/></svg>
-</div>
+<div class="bg-art" id="bgArt" aria-hidden="true"></div>
 
 <div class="box">
   <div class="head">
-    <h1>🔧 فني صيانة الهواتف</h1>
+    <h1 class="brand">DOOZ FIX PHONE</h1>
+    <div class="tagline">لتشخيص مشاكل وأعطال الهواتف</div>
     <p>اشرح مشكلة موبايلك واعرف السبب والحل في دقايق</p>
   </div>
 
@@ -196,31 +222,43 @@
       <div class="info"><b id="modelName"></b><span id="brandName"></span></div>
     </div>
 
-    <label for="os">نظام التشغيل وإصداره (مثلًا أندرويد 15 أو iOS 18)</label>
-    <input id="os" type="text" placeholder="اكتب إصدار النظام">
-    <label for="fault">نوع العيب</label>
-    <select id="fault"></select>
+    <label for="os">نظام التشغيل وإصداره <span class="opt">اختياري</span></label>
+    <input id="os" type="text" placeholder="مثال: أندرويد 15">
+
+    <label for="faultCat">نوع العيب</label>
+    <select id="faultCat"></select>
+    <div id="faultWrap" style="display:none">
+      <label for="fault">العيب بالتحديد</label>
+      <select id="fault"></select>
+    </div>
+
     <label for="desc">اشرح المشكلة بالتفصيل</label>
-<div class="hint">اكتب أي حاجة حصلت للجهاز قبل العطل، بتساعدنا نحدد السبب بدقة.</div>
-<textarea id="desc" placeholder="مثال: الشاشة اتغيرت وحساس المكالمات مش شغال..."></textarea>
+    <div class="hint">اكتب أي حاجة حصلت للجهاز قبل العطل، بتساعدنا نحدد السبب بدقة.</div>
+    <textarea id="desc" placeholder="مثال: الشاشة اتغيرت وحساس المكالمات مش شغال..."></textarea>
+    <div id="setupMsg"></div>
     <button id="start">ابدأ الكلام مع الفني</button>
     <div class="link-row">
       <button id="missingBtn" class="ghost-btn" type="button">مش لاقي موديلك؟</button>
       <button id="suggestBtn" class="ghost-btn" type="button">اقتراح لتطوير الموقع</button>
     </div>
   </div>
+
   <div id="chat">
     <div class="chat-top">
+      <div class="grp">
+        <button id="unsolvedBtn" class="mini-btn bad" type="button">المشكلة ماتحلتش معايا</button>
+        <button id="solvedBtn" class="mini-btn good" type="button">اتحلت ✅</button>
+      </div>
       <button id="copyLast" class="copy-btn" type="button">نسخ آخر رد</button>
     </div>
     <div id="log"></div>
     <div id="counter"></div>
-    <button id="unsolvedBtn" class="ghost-btn" type="button">المشكلة ماتحلتش معايا</button>
     <div id="composer">
       <div id="preview"><img id="previewImg" alt=""><button id="removeImg" type="button">إلغاء الصورة</button></div>
       <textarea id="text" placeholder="اكتب ردك هنا..."></textarea>
       <div id="tools">
         <button id="camBtn" type="button" title="ارفع صورة">📷</button>
+        <button id="micBtn" type="button" title="سجّل رسالة صوتية">🎤</button>
         <button id="send" type="button">إرسال</button>
       </div>
     </div>
@@ -235,7 +273,7 @@
 
 <div class="modal-back" id="modalMissing" role="dialog" aria-modal="true" aria-labelledby="mmTitle">
   <div class="modal">
-    <h3 id="mmTitle">مش لاقي موديلك؟</h3>
+    <h3 id="mmTitle">مش لاقي جهازك؟</h3>
     <p class="sub">اكتب اسم موبايلك وهنضيفه في الموقع قريب.</p>
     <label for="mmBrand">الماركة</label>
     <input id="mmBrand" type="text" maxlength="80">
@@ -288,15 +326,19 @@
 <script src="phones.js"></script>
 <script>
   const MAX_FOLLOWUPS = 5;
+  const REC_MAX_MS = 60000;
 
   const brandEl = document.getElementById('brand');
   const modelEl = document.getElementById('model');
+  const faultCatEl = document.getElementById('faultCat');
+  const faultWrap = document.getElementById('faultWrap');
   const faultEl = document.getElementById('fault');
   const logEl = document.getElementById('log');
   const textEl = document.getElementById('text');
   const sendBtn = document.getElementById('send');
   const startBtn = document.getElementById('start');
   const camBtn = document.getElementById('camBtn');
+  const micBtn = document.getElementById('micBtn');
   const fileEl = document.getElementById('file');
   const previewBox = document.getElementById('preview');
   const previewImg = document.getElementById('previewImg');
@@ -306,11 +348,27 @@
   const endedEl = document.getElementById('ended');
   const restartBtn = document.getElementById('restart');
   const copyLastBtn = document.getElementById('copyLast');
+  const unsolvedBtn = document.getElementById('unsolvedBtn');
+  const solvedBtn = document.getElementById('solvedBtn');
   const phoneArt = document.getElementById('phoneArt');
   const modelName = document.getElementById('modelName');
   const brandName = document.getElementById('brandName');
+  const setupMsg = document.getElementById('setupMsg');
 
-    const BRAND_COLORS = {
+  /* ===== خلفية الرسومات الخطية (مفتاح ربط، مفك، ترس، موبايل، شريحة) ===== */
+  (function () {
+    const tile =
+      "<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260' viewBox='0 0 260 260' fill='none' stroke-linecap='round' stroke-linejoin='round'>" +
+      "<g stroke='#22d3ee' stroke-width='3.6' transform='translate(14 14) scale(.55)'><path d='M70 14a22 22 0 0 0-26 28L14 72l14 14 30-30a22 22 0 0 0 28-26l-14 14-12-4-4-12z'/></g>" +
+      "<g stroke='#fbbf24' stroke-width='2' transform='translate(170 20) rotate(35)'><rect x='0' y='0' width='12' height='30' rx='5'/><path d='M6 30v38M2 68h8'/></g>" +
+      "<g stroke='#8b5cf6' stroke-width='2' transform='translate(105 125)'><circle r='19'/><circle r='7'/><path d='M0 -20v-7M0 20v7M-20 0h-7M20 0h7M14.1 14.1l5 5M-14.1 14.1l-5 5M14.1 -14.1l5 -5M-14.1 -14.1l-5 -5'/></g>" +
+      "<g stroke='#f472b6' stroke-width='2' transform='translate(28 150)'><rect width='42' height='76' rx='9'/><path d='M16 7h10'/><circle cx='21' cy='67' r='2.5'/></g>" +
+      "<g stroke='#22d3ee' stroke-width='2' transform='translate(168 160)'><rect x='6' y='6' width='42' height='42' rx='6'/><rect x='17' y='17' width='20' height='20' rx='3'/><path d='M16 0v6M27 0v6M38 0v6M16 48v6M27 48v6M38 48v6M0 16h6M0 27h6M0 38h6M48 16h6M48 27h6M48 38h6'/></g>" +
+      "</svg>";
+    document.getElementById('bgArt').style.backgroundImage = 'url("data:image/svg+xml,' + encodeURIComponent(tile) + '")';
+  })();
+
+  const BRAND_COLORS = {
     'Samsung': ['#1428a0', '#4f7cff'],
     'Apple iPhone': ['#6b7280', '#e5e7eb'],
     'Xiaomi': ['#ff6900', '#ffb27a'],
@@ -332,14 +390,24 @@
     'Other': ['#475569', '#94a3b8']
   };
 
-  Object.keys(PHONES).forEach(b => brandEl.add(new Option(b, b)));
-  FAULTS.forEach(f => faultEl.add(new Option(f, f)));
+  Object.keys(PHONES).forEach(b => brandEl.add(new Option(b === 'Other' ? MISSING_LABEL : b, b)));
+
+  /* ===== العيوب على خطوتين: الفئة أولًا ثم العيب ===== */
+  faultCatEl.add(new Option('اختار فئة العيب...', ''));
+  Object.keys(FAULT_CATEGORIES).forEach(c => faultCatEl.add(new Option(c, c)));
+  faultCatEl.addEventListener('change', () => {
+    faultEl.innerHTML = '';
+    faultEl.add(new Option('اختار العيب...', ''));
+    (FAULT_CATEGORIES[faultCatEl.value] || []).forEach(f => faultEl.add(new Option(f, f)));
+    faultWrap.style.display = faultCatEl.value ? 'block' : 'none';
+    setupMsg.textContent = '';
+  });
+  faultEl.addEventListener('change', () => { setupMsg.textContent = ''; });
 
   function isSafeHex(v) {
     return typeof v === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(v);
   }
-
-  function phoneSVG(c1, c2, side) {
+      function phoneSVG(c1, c2, side) {
     const safe1 = isSafeHex(c1) ? c1 : '#475569';
     const safe2 = isSafeHex(c2) ? c2 : '#94a3b8';
     const id = side + Math.random().toString(36).slice(2, 7);
@@ -352,8 +420,8 @@
   function updateCard() {
     const cols = BRAND_COLORS[brandEl.value] || BRAND_COLORS['Other'];
     phoneArt.innerHTML = phoneSVG(cols[0], cols[1], 'front') + phoneSVG(cols[0], cols[1], 'back');
-    modelName.textContent = modelEl.value;
-    brandName.textContent = brandEl.value;
+    modelName.textContent = modelEl.value === MISSING_LABEL ? '' : modelEl.value;
+    brandName.textContent = brandEl.value === 'Other' ? '' : brandEl.value;
   }
 
   function loadModels() {
@@ -361,8 +429,20 @@
     (PHONES[brandEl.value] || []).forEach(m => modelEl.add(new Option(m, m)));
     updateCard();
   }
-  brandEl.addEventListener('change', loadModels);
-  modelEl.addEventListener('change', updateCard);
+
+  function isMissingSelected() {
+    return brandEl.value === 'Other' || modelEl.value === MISSING_LABEL;
+  }
+
+  // اختيار "مش لاقي جهازك؟" يفتح نموذج الاسم على طول من غير زرار منفصل
+  brandEl.addEventListener('change', () => {
+    loadModels();
+    if (brandEl.value === 'Other') document.getElementById('missingBtn').click();
+  });
+  modelEl.addEventListener('change', () => {
+    updateCard();
+    if (modelEl.value === MISSING_LABEL) document.getElementById('missingBtn').click();
+  });
   loadModels();
 
   let info = {};
@@ -371,11 +451,14 @@
   let followups = 0;
   let thinkingEl = null;
   let lastBotReply = '';
+  let learn = null;      // حالة التعلّم اللي بيرجعها السيرفر (من غير بيانات شخصية)
+  let errEl = null;
 
   function setBusy(busy) {
     sendBtn.disabled = busy;
     textEl.disabled = busy;
     camBtn.disabled = busy;
+    micBtn.disabled = busy;
     removeImg.disabled = busy;
   }
 
@@ -395,38 +478,38 @@
 
   let thinkTimer = null;
 
-function showThinking() {
-  const isFirst = messages.filter(function (m) { return m.role === 'user'; }).length <= 1;
-  const expected = isFirst ? 15 : 15;
+  function showThinking() {
+    const isFirst = messages.filter(function (m) { return m.role === 'user'; }).length <= 1;
+    const expected = 15;
 
-  thinkingEl = document.createElement('div');
-  thinkingEl.className = 'msg bot thinking';
-  thinkingEl.innerHTML = '<div class="dots"><i></i><i></i><i></i></div><span></span>';
-  logEl.appendChild(thinkingEl);
-  logEl.scrollTop = logEl.scrollHeight;
+    thinkingEl = document.createElement('div');
+    thinkingEl.className = 'msg bot thinking';
+    thinkingEl.innerHTML = '<div class="dots"><i></i><i></i><i></i></div><span></span>';
+    logEl.appendChild(thinkingEl);
+    logEl.scrollTop = logEl.scrollHeight;
 
-  const txt = thinkingEl.querySelector('span');
-  const t0 = Date.now();
+    const txt = thinkingEl.querySelector('span');
+    const t0 = Date.now();
 
-  function tick() {
-    const s = Math.floor((Date.now() - t0) / 1000);
-    const left = expected - s;
-    if (left > 0) {
-      txt.textContent = isFirst
-        ? 'الفني بيحلل حالتك بالتفصيل... الرد متوقع خلال حوالي ' + left + ' ثانية'
-        : 'الفني بيراجع ردك... الرد متوقع خلال حوالي ' + left + ' ثانية';
-    } else {
-      txt.textContent = 'لسه بيجهز الرد... عدّى ' + s + ' ثانية، استنى شوية';
+    function tick() {
+      const s = Math.floor((Date.now() - t0) / 1000);
+      const left = expected - s;
+      if (left > 0) {
+        txt.textContent = isFirst
+          ? 'الفني بيحلل حالتك بالتفصيل... الرد متوقع خلال حوالي ' + left + ' ثانية'
+          : 'الفني بيراجع ردك... الرد متوقع خلال حوالي ' + left + ' ثانية';
+      } else {
+        txt.textContent = 'لسه بيجهز الرد... عدّى ' + s + ' ثانية، استنى شوية';
+      }
     }
+    tick();
+    thinkTimer = setInterval(tick, 1000);
   }
-  tick();
-  thinkTimer = setInterval(tick, 1000);
-}
-  
-function hideThinking() {
-  if (thinkTimer) { clearInterval(thinkTimer); thinkTimer = null; }
-  if (thinkingEl) { thinkingEl.remove(); thinkingEl = null; }
-}
+
+  function hideThinking() {
+    if (thinkTimer) { clearInterval(thinkTimer); thinkTimer = null; }
+    if (thinkingEl) { thinkingEl.remove(); thinkingEl = null; }
+  }
 
   function updateCounter() {
     if (followups === 0) { counterEl.style.display = 'none'; return; }
@@ -434,11 +517,16 @@ function hideThinking() {
     counterEl.textContent = 'باقي لك ' + Math.max(0, MAX_FOLLOWUPS - followups) + ' رسائل';
   }
 
+  function showResultButtons() {
+    unsolvedBtn.style.display = 'inline-block';
+    solvedBtn.style.display = 'inline-block';
+  }
+
   function endChat() {
     composerEl.style.display = 'none';
     counterEl.style.display = 'none';
     endedEl.style.display = 'block';
-    unsolvedBtn.style.display = 'block';
+    showResultButtons();
   }
 
   function shrinkImage(file) {
@@ -467,7 +555,8 @@ function hideThinking() {
       reader.readAsDataURL(file);
     });
   }
- camBtn.addEventListener('click', () => fileEl.click());
+
+  camBtn.addEventListener('click', () => fileEl.click());
   fileEl.addEventListener('change', async () => {
     const f = fileEl.files[0];
     if (!f) return;
@@ -484,91 +573,135 @@ function hideThinking() {
     pendingImage = null;
     previewBox.style.display = 'none';
   });
-async function askDiagnose(payload) {
-  try {
-    const res = await fetch('/api/diagnose', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    const j = await res.json();
-    if (j.error) return { error: j.error };
-    return { answer: j.answer, ended: j.ended };
-  } catch (e) {
-    return { error: 'تعذر الاتصال بالسيرفر، حاول مرة أخرى.' };
+
+  /* ===== الاتصال بالسيرفر + رسائل خطأ واضحة (البند 16) ===== */
+  async function askDiagnose(payload) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 60000);
+    try {
+      const res = await fetch('/api/diagnose', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: ctrl.signal
+      });
+      let j = null;
+      try { j = await res.json(); } catch (_) { j = null; }
+      if (!j) return { error: 'السيرفر رد بشكل غير متوقع.', code: 'bad-response-' + res.status, retry: true };
+      if (j.error) return { error: j.error, code: j.code || ('http-' + res.status), retry: j.retry !== false };
+      return { answer: j.answer, ended: j.ended, learn: j.learn };
+    } catch (e) {
+      if (e && e.name === 'AbortError') return { error: 'الرد اتأخر أكتر من المعتاد.', code: 'client-timeout', retry: true };
+      return { error: 'مفيش اتصال بالنت أو السيرفر مش متاح دلوقتي.', code: 'client-network', retry: true };
+    } finally {
+      clearTimeout(timer);
+    }
   }
-}
-  
+
+  function showError(data) {
+    if (errEl) { errEl.remove(); errEl = null; }
+    const d = addMsg((data.error || 'حصلت مشكلة غير متوقعة.') + (data.retry === false ? '' : '\nرسالتك متسجّلة، دوس "جرّب تاني".'), 'bot', null, true);
+    if (data.code) {
+      const c = document.createElement('span');
+      c.className = 'code';
+      c.textContent = 'كود: ' + data.code;
+      d.appendChild(c);
+    }
+    if (data.retry !== false) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'retry';
+      b.textContent = 'جرّب تاني';
+      b.addEventListener('click', () => {
+        d.remove(); errEl = null;
+        ask();
+      });
+      d.appendChild(b);
+    }
+    errEl = d;
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
   async function ask() {
     setBusy(true);
     showThinking();
-    try {const data = await askDiagnose({ ...info, messages });
-      hideThinking();
+    const data = await askDiagnose({ ...info, messages, learn });
+    hideThinking();
 
-      if (data.error) {
-        addMsg(data.error || 'حصل خطأ في السيرفر، جرب تاني.', 'bot', null, true);
-        setBusy(false);
-        return;
-      }
-
-      if (data.ended) {
-        if (data.answer) {
-          lastBotReply = data.answer;
-          addMsg(data.answer, 'bot');
-        }
-        endChat();
-        setBusy(false);
-        return;
-      }
-
-      const answer = data.answer || 'معنديش إجابة دلوقتي، جرب تاني.';
-      lastBotReply = answer;
-      messages.push({ role: 'model', text: answer });
-      addMsg(answer, 'bot');
-      showUnsolved();
-if (followups >= MAX_FOLLOWUPS) {
-  endChat();
-}
-    } catch (e) {
-      hideThinking();
-      addMsg('حصل خطأ في الاتصال. تأكد من النت وحاول تاني.', 'bot', null, true);
+    if (data.error) {
+      showError(data);
+      setBusy(false);
+      return;
     }
+
+    if (data.learn) learn = data.learn;
+
+    if (data.ended) {
+      if (data.answer) {
+        lastBotReply = data.answer;
+        addMsg(data.answer, 'bot');
+      }
+      endChat();
+      setBusy(false);
+      return;
+    }
+
+    const answer = data.answer || 'معنديش إجابة دلوقتي، جرب تاني.';
+    lastBotReply = answer;
+    messages.push({ role: 'model', text: answer });
+    addMsg(answer, 'bot');
+    showResultButtons();
+    if (followups >= MAX_FOLLOWUPS) endChat();
     setBusy(false);
   }
 
   startBtn.addEventListener('click', () => {
+    if (isMissingSelected()) { document.getElementById('missingBtn').click(); return; }
+    if (!faultCatEl.value || !faultEl.value) {
+      setupMsg.textContent = 'اختار فئة العيب وبعدها العيب بالتحديد الأول.';
+      return;
+    }
     info = {
       brand: brandEl.value,
       model: modelEl.value,
       os: document.getElementById('os').value.trim(),
-      fault: faultEl.value,
+      fault: faultCatEl.value + ' - ' + faultEl.value,
       desc: document.getElementById('desc').value.trim()
     };
     document.getElementById('setup').style.display = 'none';
-    document.getElementById('chat').style.display = 'block';
-    const first = 'السلام عليكم، معايا ' + info.brand + ' ' + info.model + ' و' + info.fault + (info.desc ? '. ' + info.desc : '');
+    document.getElementById('chat').style.display = 'flex';
+    document.body.classList.add('chatting');
+    const first = 'السلام عليكم، معايا ' + info.brand + ' ' + info.model + '، والمشكلة: ' + faultEl.value + (info.desc ? '. ' + info.desc : '');
     messages.push({ role: 'user', text: first });
     addMsg(first, 'me');
     ask();
   });
 
-  function send() {
-    const t = textEl.value.trim();
-    if ((!t && !pendingImage) || sendBtn.disabled || followups >= MAX_FOLLOWUPS) return;
-    textEl.value = '';
+  // إرسال رسالة (كتابة أو صوت) للوكيل
+  function submitUser(t, image, fromVoice) {
+    if ((!t && !image) || sendBtn.disabled || followups >= MAX_FOLLOWUPS) return false;
     const msg = { role: 'user', text: t || 'دي صورة المشكلة، حللي إيه العطل والحل.' };
-    if (pendingImage) {
-      msg.media = { data: pendingImage.data, mimeType: pendingImage.mimeType };
-      addMsg(t, 'me', pendingImage.url);
+    if (image) {
+      msg.media = { data: image.data, mimeType: image.mimeType };
+      addMsg(t, 'me', image.url);
     } else {
-      addMsg(t, 'me');
+      addMsg((fromVoice ? '🎤 ' : '') + t, 'me');
     }
     messages.push(msg);
-    pendingImage = null;
-    previewBox.style.display = 'none';
     followups++;
     updateCounter();
     ask();
+    return true;
+  }
+
+  function send() {
+    const t = textEl.value.trim();
+    const img = pendingImage;
+    if (submitUser(t, img, false)) {
+      textEl.value = '';
+      pendingImage = null;
+      previewBox.style.display = 'none';
+    }
   }
 
   sendBtn.addEventListener('click', send);
@@ -586,14 +719,136 @@ if (followups >= MAX_FOLLOWUPS) {
     } catch (_) {}
   });
 
+  /* ===== الرسائل الصوتية (البند 8): تسجيل ثم تحويل لنص ثم إرسال للوكيل ===== */
+  let rec = null, recChunks = [], recStream = null, recTimer = null, recStart = 0;
 
-  // ===== إرسال الاقتراحات والموديلات الناقصة والمشاكل غير المحلولة =====
+  function fmtTime(ms) {
+    const s = Math.floor(ms / 1000);
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  async function startRec() {
+    if (!navigator.mediaDevices || !window.MediaRecorder) {
+      addMsg('المتصفح ده مش بيدعم تسجيل الصوت، اكتب رسالتك.', 'bot', null, true);
+      return;
+    }
+    try {
+      recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (e) {
+      addMsg('لازم تسمح للموقع باستخدام الميكروفون عشان تسجّل صوتك.', 'bot', null, true);
+      return;
+    }
+    recChunks = [];
+    rec = new MediaRecorder(recStream);
+    rec.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
+    rec.onstop = onRecStop;
+    rec.start();
+    recStart = Date.now();
+    micBtn.classList.add('rec');
+    micBtn.textContent = '⏹ 0:00';
+    recTimer = setInterval(() => {
+      const ms = Date.now() - recStart;
+      micBtn.textContent = '⏹ ' + fmtTime(ms);
+      if (ms >= REC_MAX_MS) stopRec();
+    }, 300);
+  }
+  function stopRec() {
+    if (rec && rec.state !== 'inactive') rec.stop();
+  }
+
+  function writeStr(v, o, s) { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); }
+
+  // نحوّل التسجيل لملف WAV (16kHz مونو) عشان يتقبّل في كل المتصفحات
+  async function blobToWavBase64(blob) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ac = new AC();
+    const arr = await blob.arrayBuffer();
+    const decoded = await new Promise((res, rej) => {
+      const p = ac.decodeAudioData(arr, res, rej);
+      if (p && p.catch) p.catch(rej);
+    });
+    try { ac.close(); } catch (_) {}
+    const rate = 16000;
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const off = new OAC(1, Math.max(1, Math.ceil(decoded.duration * rate)), rate);
+    const src = off.createBufferSource();
+    src.buffer = decoded;
+    src.connect(off.destination);
+    src.start(0);
+    const rendered = await new Promise((res, rej) => {
+      const p = off.startRendering();
+      if (p && p.then) p.then(res, rej); else off.oncomplete = e => res(e.renderedBuffer);
+    });
+    const pcm = rendered.getChannelData(0);
+    const buf = new ArrayBuffer(44 + pcm.length * 2);
+    const v = new DataView(buf);
+    writeStr(v, 0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true);
+    writeStr(v, 8, 'WAVE'); writeStr(v, 12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    writeStr(v, 36, 'data'); v.setUint32(40, pcm.length * 2, true);
+    let o = 44;
+    for (let i = 0; i < pcm.length; i++) {
+      const s = Math.max(-1, Math.min(1, pcm[i]));
+      v.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      o += 2;
+    }
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin);
+  }
+
+  async function onRecStop() {
+    clearInterval(recTimer); recTimer = null;
+    micBtn.classList.remove('rec');
+    micBtn.textContent = '🎤';
+    if (recStream) { recStream.getTracks().forEach(t => t.stop()); recStream = null; }
+    const dur = Date.now() - recStart;
+    const blob = new Blob(recChunks, { type: (rec && rec.mimeType) || 'audio/webm' });
+    rec = null;
+    if (dur < 700 || blob.size < 1000) {
+      addMsg('التسجيل قصير أوي، جرّب تاني.', 'bot', null, true);
+      return;
+    }
+    setBusy(true);
+    const wait = addMsg('بحوّل صوتك لنص...', 'bot');
+    try {
+      const audio = await blobToWavBase64(blob);
+      const res = await fetch('/api/transcribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ audio, mimeType: 'audio/wav' })
+      });
+      const j = await res.json();
+      wait.remove();
+      setBusy(false);
+      if (j.error || !j.text) {
+        addMsg((j && j.error) || 'معرفتش أحوّل الصوت لنص، جرّب تاني.', 'bot', null, true);
+        return;
+      }
+      submitUser(j.text, null, true);
+    } catch (e) {
+      wait.remove();
+      setBusy(false);
+      addMsg('معرفتش أحوّل الصوت لنص، جرّب تاني أو اكتب رسالتك.', 'bot', null, true);
+    }
+  }
+
+  micBtn.addEventListener('click', () => {
+    if (rec && rec.state === 'recording') stopRec(); else startRec();
+  });
+
+  /* ===== إرسال الاقتراحات والموديلات الناقصة والمشاكل غير المحلولة ===== */
   async function sendFeedback(payload, statusEl, sendButton, onDone) {
     statusEl.className = 'status';
     statusEl.textContent = 'جاري الإرسال...';
     sendButton.disabled = true;
     try {
-          const res = await fetch('/api/feedback', {
+      const res = await fetch('/api/feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -617,21 +872,26 @@ if (followups >= MAX_FOLLOWUPS) {
       sendButton.disabled = false;
     }
   }
-function bindModal(openBtn, backId, cancelId, onOpen) {
+
+  function bindModal(openBtn, backId, cancelId, onOpen, onClose) {
     const back = document.getElementById(backId);
     const open = () => { if (onOpen) onOpen(); back.classList.add('open'); };
-    const close = () => back.classList.remove('open');
+    const close = () => { back.classList.remove('open'); if (onClose) onClose(); };
     openBtn.addEventListener('click', open);
     document.getElementById(cancelId).addEventListener('click', close);
     back.addEventListener('click', (e) => { if (e.target === back) close(); });
     return { back, close };
   }
 
-  // 1) مش لاقي موديلك
+  // 1) مش لاقي جهازك (بيتفتح من الزرار أو أول ما العميل يختار الخيار من القوايم)
   const mm = bindModal(document.getElementById('missingBtn'), 'modalMissing', 'mmCancel', () => {
     const b = document.getElementById('mmBrand');
-    if (!b.value) b.value = brandEl.value === 'Other' ? '' : brandEl.value;
+    if (brandEl.value === 'Other') b.value = '';
+    else if (!b.value) b.value = brandEl.value;
     document.getElementById('mmStatus').textContent = '';
+  }, () => {
+    // لو قفل النموذج وهو لسه مختار "مش لاقي جهازك" نرجّعه لأول ماركة عشان ما يفضلش عالق
+    if (isMissingSelected()) { brandEl.selectedIndex = 0; loadModels(); }
   });
   document.getElementById('mmSend').addEventListener('click', () => {
     const model = document.getElementById('mmModel').value.trim();
@@ -667,10 +927,26 @@ function bindModal(openBtn, backId, cancelId, onOpen) {
     });
   });
 
+  // نتيجة الحالة بضغطة زرار (بتتسجل في الـ KV من غير أي بيانات شخصية)
+  function sendOutcome(signal) {
+    if (!learn || !learn.fp) return;
+    fetch('/api/outcome', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ signal, learn, brand: info.brand, model: info.model, fault: info.fault })
+    }).then(r => r.json()).then(j => { if (j && j.learn) learn = j.learn; }).catch(() => {});
+  }
+
   // 3) المشكلة ماتحلتش معايا (تبعت المحادثة كاملة)
-  const unsolvedBtn = document.getElementById('unsolvedBtn');
   const mu = bindModal(unsolvedBtn, 'modalUnsolved', 'muCancel', () => {
     document.getElementById('muStatus').textContent = '';
+    sendOutcome('unsolved');
+  });
+
+  solvedBtn.addEventListener('click', () => {
+    sendOutcome('solved');
+    solvedBtn.textContent = 'الحمد لله ✓';
+    solvedBtn.disabled = true;
   });
 
   function buildConversation() {
@@ -693,9 +969,6 @@ function bindModal(openBtn, backId, cancelId, onOpen) {
       mu.close();
     });
   });
-
-  // يظهر الزر بعد أول رد من الفني
-  function showUnsolved() { unsolvedBtn.style.display = 'block'; }
 
   restartBtn.addEventListener('click', () => location.reload());
 </script>
