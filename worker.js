@@ -873,7 +873,10 @@ export default {
       }
     }
 
-    return env.ASSETS.fetch(request);
+        return env.ASSETS.fetch(request);
+  },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(weeklyUpdate(env));
   }
 };
 
