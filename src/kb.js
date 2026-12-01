@@ -1,5 +1,5 @@
 // ذاكرة الحالات (مفاتيح kb: في الـ KV اللي اسمه FEEDBACK). بدون أي بيانات شخصية.
-import { normalizeAr } from './text.js';
+import { normalizeAr } from "./text.js"
 
 export const KV_TTL = 60 * 60 * 24 * 365 * 2;
 
