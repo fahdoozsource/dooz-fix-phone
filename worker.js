@@ -1,5 +1,5 @@
 import { getPhoneInfo } from './netlify/functions/phone-data/index.js';
-
+import { weeklyUpdate, handleModels } from './src/weekly.js';
 const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
 const FAST_MODELS = ['gemini-3.5-flash-lite'];
 const MAX_USER_MESSAGES = 6;
@@ -852,7 +852,8 @@ export default {
       }
       return jsonResponse(out);
     }
-
+    if (url.pathname === '/api/models') return handleModels(env);
+    
     if (url.pathname === '/api/feedback') {
       if (request.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
       return handleFeedback(request, env);
