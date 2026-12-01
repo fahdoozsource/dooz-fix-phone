@@ -1,10 +1,10 @@
 // التحديث الأسبوعي التلقائي (Cron): بيدوّر على الموبايلات الجديدة، يتأكد منها، يحفظ ملف لكل واحد،
 // ويضيفها لقايمة الموقع تلقائيًا. بيبعتلك إيميل بالملخص.
 // لو عايز موافقتك الأول: حط متغير AUTO_ADD_MODELS = off في Cloudflare، وهتتحفظ في pending بس.
-import { callGemini, extractAnswer, MODELS } from './gemini.js';
-import { normKey, KV_TTL } from './kb.js';
-import { researchProfile } from './profile.js';
-import { sendMail } from './mailer.js';
+import { callGemini, extractAnswer, MODELS } from "./gemini.js"
+import { normKey, KV_TTL } from "./kb.js"
+import { researchProfile } from "./profile.js"
+import { sendMail } from "./mailer.js"
 
 const BRANDS = ['Samsung', 'Apple iPhone', 'Xiaomi', 'Oppo', 'Realme', 'Huawei', 'Honor', 'Vivo', 'Infinix',
   'Tecno', 'Google Pixel', 'OnePlus', 'Motorola', 'Nokia', 'Sony', 'ZTE / Nubia', 'Lenovo', 'Itel'];
