@@ -1,8 +1,8 @@
 // ملف الجهاز (بنود 7 و8 و15): بحث حقيقي مرة واحدة لكل موديل، ويتخزن في الـ KV بمفتاح pinfo:
 // المحفوظ مرجع فقط (بيانات)، ولا يغيّر الـ system prompt.
-import { callGemini, extractAnswer, MODELS } from './gemini.js';
-import { hash36, normKey } from './kb.js';
-import { sanitizeGlyphs } from './text.js';
+import { callGemini, extractAnswer, MODELS } from "./gemini.js"
+import { hash36, normKey } from "./kb.js"
+import { sanitizeGlyphs } from "./text.js"
 
 const PROFILE_TTL = 60 * 60 * 24 * 90;
 const NEG_TTL = 60 * 60 * 6;
