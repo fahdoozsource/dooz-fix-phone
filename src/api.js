@@ -2,6 +2,7 @@
 import { callGemini, extractAnswer, errOut, MODELS } from './gemini.js';
 import { applyDelta, attachSolution, planOutcome, sanitizeLearn, KV_TTL } from './kb.js';
 import { fixText } from './text.js';
+import { sendMail, feedbackMail } from './mailer.js';
 
 const MAX_TEXT_LENGTH = 2000;
 const ALLOWED_FEEDBACK_TYPES = new Set(['suggestion', 'missing-model', 'unsolved']);
@@ -45,6 +46,7 @@ export async function handleFeedback(request, env) {
   try {
     const id = type + ':' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
     await env.FEEDBACK.put(id, JSON.stringify(entry), { expirationTtl: 60 * 60 * 24 * 365 });
+    { const m = feedbackMail(entry); await sendMail(env, m.subject, m.text); }
     return jsonResponse({ ok: true });
   } catch (e) {
     console.log('[feedback] kv error:', e && e.message);
@@ -204,4 +206,5 @@ export async function handleTts(request, env) {
     }
   }
   return jsonResponse({ error: 'tts-failed', code: 'tts' }, 502);
-}
+    }
+  
