@@ -1,4 +1,7 @@
 const MISSING_LABEL = "مش لاقي جهازك؟ قولّنا وهنضيفه";
+const OTHER_LABEL = "هاتف آخر";
+const OTHER_VALUE = "__other__";
+const MISSING_VALUE = "__missing__";
 
 const RAW_PHONES = {
   "Samsung": ["Galaxy S26 Ultra","Galaxy S25 Ultra","Galaxy S25+","Galaxy S25","Galaxy S24 Ultra","Galaxy S24+","Galaxy S24","Galaxy S23 Ultra","Galaxy S23","Galaxy S22 Ultra","Galaxy S21","Galaxy Z Fold 7","Galaxy Z Flip 7","Galaxy Z Fold 6","Galaxy Z Flip 6","Galaxy A56","Galaxy A55","Galaxy A36","Galaxy A35","Galaxy A26","Galaxy A25","Galaxy A16","Galaxy A15","Galaxy A06","Galaxy A05","Galaxy M35","Galaxy M15","Galaxy Note 20 Ultra","Galaxy Note 10"],
