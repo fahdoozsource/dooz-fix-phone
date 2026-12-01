@@ -1,5 +1,5 @@
 // الاتصال بـ Gemini: نماذج احتياطية، مهلة كلية، ورسائل أخطاء واضحة.
-import { getStr } from './strings.js';
+import { getStr } from "./strings.js"
 
 export const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
 export const FAST_MODELS = ['gemini-3.5-flash-lite'];
