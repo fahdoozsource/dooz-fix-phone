@@ -29,6 +29,7 @@ const TITLES = {
   unsolved: '⚠️ مشكلة ماتحلتش مع عميل'
 };
 
+
 export function feedbackMail(entry) {
   const lines = [
     'النوع: ' + (TITLES[entry.type] || entry.type),
@@ -42,3 +43,4 @@ export function feedbackMail(entry) {
   const subject = (TITLES[entry.type] || 'رسالة جديدة') + (entry.model ? ' - ' + entry.model : '');
   return { subject, text: lines.join('\n') };
 }
+
