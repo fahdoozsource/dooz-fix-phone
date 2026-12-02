@@ -9,7 +9,7 @@ import {
   sanitizeLearn, planOutcome, applyDelta
 } from './src/kb.js';
 import { callGemini, extractAnswer, errOut, MODELS, FAST_MODELS, MAIN_TIMEOUT_MS } from './src/gemini.js';
-import { buildSystemPrompt } from './src/prompt.js';
+import { buildSystemPrompt, OTHER_DEVICE_REPLY } from './src/prompt.js';
 import { lookupPrices, formatPrices } from './src/prices.js';
 import { loadProfile, researchProfile, maybeInWarranty } from './src/profile.js';
 import { handleFeedback, handleOutcome, handleTranscribe, handleTts, jsonResponse, sanitizeBase64 } from './src/api.js';
@@ -80,6 +80,10 @@ async function runDiagnose(data, env, ctx) {
     if (m && m.role !== 'user' && typeof m.text === 'string' && m.text.trim()) { lastBotText = m.text.trim(); break; }
   }
 
+    const prevUserText = userMessages.length >= 2
+    ? String(userMessages[userMessages.length - 2].text || '')
+    : '';
+
   const needPrices = isPriceQuestion(lastText);
 
   // ملف الجهاز (بحث مرة واحدة لكل موديل ثم كاش) + الحالات المسجلة بالتوازي
@@ -118,21 +122,26 @@ async function runDiagnose(data, env, ctx) {
 
   // بند 9: الرد الأول بيشيل حد الكلمات، فرفعنا maxTokens والمهلة
   const mainOpts = isFirstReply
-    ? { models: MODELS, timeoutMs: MAIN_TIMEOUT_MS, maxTokens: 4500, temperature: 0.2 }
-    : { models: FAST_MODELS, timeoutMs: 20000, maxTokens: 700, temperature: 0.2 };
-
+  ? { models: MODELS, timeoutMs: MAIN_TIMEOUT_MS, maxTokens: 4500, temperature: 0.2 }
+  : { models: FAST_MODELS, timeoutMs: 20000, maxTokens: 700, temperature: 0.2 };
+  
   const pricePromise = needPrices
-    ? lookupPrices(KEY, startedAt, { brand, modelName, fault, desc, lastText, lastBotText }).catch((e) => {
-        console.log('[prices] exception:', e && e.message);
-        return null;
-      })
-    : Promise.resolve(null);
+  ? lookupPrices(KEY, startedAt, { brand, modelName, fault, desc, lastText, lastBotText, prevUserText }).catch((e) => {
+      console.log('[prices] exception:', e && e.message);
+      return null;
+    })
+  : Promise.resolve(null);
 
   const [result, priceRes] = await Promise.all([callGemini(KEY, body, startedAt, mainOpts), pricePromise]);
   if (!result.ok) return errOut(result.code, lang);
 
   let answer = cleanAnswer(extractAnswer(result.json), brand, modelName, os);
   if (!answer) answer = S.noAnswer;
+
+  // لو الموديل رد بجملة "جهاز تاني": نرجّع الجملة الثابتة بس، من غير أسعار ولا إضافات
+  if (!isFirstReply && answer.includes('اختيار جهاز تاني')) {
+    return { answer: OTHER_DEVICE_REPLY, ended, learn: learnOut || null };
+  }
 
   const priceBlock = needPrices ? (priceRes ? formatPrices(priceRes, S) : S.priceFail) : '';
 
