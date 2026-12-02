@@ -214,7 +214,7 @@
   text-align: center; border-radius: 10px;
 }
 #backBtn { order: 1; }
-#copyLast { order: 2; }
+#copyAll { order: 2; }
 #unsolvedBtn { order: 3; }
 #solvedBtn { order: 4; }
 
@@ -378,20 +378,11 @@
   </div>
 </div>
 
-  <script>
-window.addEventListener('error', function (e) {
-  var d = document.createElement('div');
-  d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#7f1d1d;color:#fff;padding:8px;font:12px/1.5 monospace;direction:ltr;white-space:pre-wrap';
-  d.textContent = (e.message || 'error') + ' @ ' + String(e.filename || '').split('/').pop() + ':' + e.lineno;
-  (document.body || document.documentElement).appendChild(d);
-});
-    </script>
-
 <script src="phones.js"></script>
 <script>
   const MAX_FOLLOWUPS = 5;
   const REC_MAX_MS = 60000;
-    const OTHER_BRAND = 'هاتف آخر';
+  const OTHER_BRAND = 'مش لاقي جهازك؟';
   const OTHER_MODEL = 'موديل آخر';
 
   const brandEl = document.getElementById('brand');
@@ -413,7 +404,8 @@ window.addEventListener('error', function (e) {
   const composerEl = document.getElementById('composer');
   const endedEl = document.getElementById('ended');
   const restartBtn = document.getElementById('restart');
-  const copyLastBtn = document.getElementById('copyLast');
+  const copyAllBtn = document.getElementById('copyAll');
+  const copyLastBtn = copyAllBtn;
   const unsolvedBtn = document.getElementById('unsolvedBtn');
   const solvedBtn = document.getElementById('solvedBtn');
   const phoneArt = document.getElementById('phoneArt');
@@ -502,13 +494,13 @@ window.addEventListener('error', function (e) {
   }
 
   function isMissingSelected() {
-    return brandEl.value === 'Other' || modelEl.value === MISSING_LABEL;
+    return brandEl.value === 'Other' || brandEl.value === OTHER_BRAND || modelEl.value === MISSING_LABEL;
   }
 
   // اختيار "مش لاقي جهازك؟" يفتح نموذج الاسم على طول من غير زرار منفصل
   brandEl.addEventListener('change', () => {
     loadModels();
-    if (brandEl.value === 'Other') document.getElementById('missingBtn').click();
+    if (brandEl.value === 'Other' || brandEl.value === OTHER_BRAND) document.getElementById('missingBtn').click();
   });
   modelEl.addEventListener('change', () => {
     updateCard();
@@ -817,15 +809,18 @@ window.addEventListener('error', function (e) {
     if (e.key === 'Enter' && !e.shiftKey && window.innerWidth > 700) { e.preventDefault(); send(); }
   });
 
-  copyLastBtn.addEventListener('click', async () => {
-    if (!lastBotReply) return;
-    try {
-      await navigator.clipboard.writeText(lastBotReply);
-      const old = copyLastBtn.textContent;
-      copyLastBtn.textContent = 'تم النسخ ✓';
-      setTimeout(() => { copyLastBtn.textContent = old; }, 1500);
-    } catch (_) {}
-  });
+  copyAllBtn.addEventListener('click', async () => {
+  const parts = Array.from(logEl.querySelectorAll('.msg'))
+    .filter(d => !d.classList.contains('thinking') && !d.classList.contains('err-msg'))
+    .map(d => (d.classList.contains('bot') ? 'الفني: ' : 'العميل: ') + d.innerText.trim());
+  if (!parts.length) return;
+  try {
+    await navigator.clipboard.writeText(parts.join('\n\n'));
+    const old = copyAllBtn.textContent;
+    copyAllBtn.textContent = 'تم النسخ ✓';
+    setTimeout(() => { copyAllBtn.textContent = old; }, 1500);
+  } catch (_) {}
+});
 
   /* ===== الرسائل الصوتية (بنود 8 و21 و22) ===== */
   let rec = null, recChunks = [], recStream = null, recTimer = null, recStart = 0;
