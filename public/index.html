@@ -197,6 +197,35 @@
     .bg-art { background-size: 220px 220px; }
   }
   @media (prefers-reduced-motion: reduce) { .dots i, #micBtn.rec, .field-mic.rec { animation: none; opacity: 1; } }
+  /* ===== تعديلات الصور: شريط الأزرار + الأيقونات ===== */
+:root {
+  --ico-cam: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 8h3l1.6-2.4h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z%22/%3E%3Ccircle cx=%2212%22 cy=%2213%22 r=%223.6%22/%3E%3C/svg%3E');
+  --ico-mic: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Crect x=%229%22 y=%223%22 width=%226%22 height=%2211%22 rx=%223%22/%3E%3Cpath d=%22M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7%22/%3E%3C/svg%3E');
+}
+
+/* زرار الاقتراح يتشال من الشات (بيفضل في الصفحة الأولى) */
+#suggestBtn2 { display: none !important; }
+
+/* شريط أزرار الشات: صفين منظمين وصغار */
+.chat-top { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; align-items: stretch; }
+.chat-top .grp { display: contents; }
+.chat-top .copy-btn, .chat-top .mini-btn {
+  width: 100%; margin: 0; padding: 7px 6px; font-size: 12px; line-height: 1.35;
+  text-align: center; border-radius: 10px;
+}
+#backBtn { order: 1; }
+#copyLast { order: 2; }
+#unsolvedBtn { order: 3; }
+#solvedBtn { order: 4; }
+
+/* أيقونات الكاميرا والمايك: SVG بدل الإيموجي */
+#camBtn, #micBtn, .field-mic { font-size: 0; display: inline-flex; align-items: center; justify-content: center; }
+#camBtn::before, #micBtn::before, .field-mic::before {
+  content: ''; width: 22px; height: 22px; background-color: currentColor;
+  -webkit-mask: var(--ico-mic) center / contain no-repeat; mask: var(--ico-mic) center / contain no-repeat;
+}
+#camBtn::before { -webkit-mask-image: var(--ico-cam); mask-image: var(--ico-cam); }
+#micBtn.rec::before, .field-mic.rec::before { display: none; }
 </style>
 </head>
 <body>
@@ -245,6 +274,7 @@
     <label for="desc">اشرح المشكلة بالتفصيل</label>
     <div class="hint">اكتب أي حاجة حصلت للجهاز قبل العطل، بتساعدنا نحدد السبب بدقة.</div>
     <textarea id="desc" placeholder="مثال: الشاشة اتغيرت وحساس المكالمات مش شغال..."></textarea>
+    <div class='hint' id='otherHint' style='display:none'>اكتب اسم هاتفك وموديله في وصف المشكلة، عشان الفني يعرفه.</div>
     <div id="setupMsg"></div>
     <button id="start">ابدأ الكلام مع الفني</button>
      <div class="link-row">
@@ -352,6 +382,8 @@
 <script>
   const MAX_FOLLOWUPS = 5;
   const REC_MAX_MS = 60000;
+    const OTHER_BRAND = 'هاتف آخر';
+  const OTHER_MODEL = 'موديل آخر';
 
   const brandEl = document.getElementById('brand');
   const modelEl = document.getElementById('model');
@@ -416,6 +448,7 @@
   };
 
   Object.keys(PHONES).forEach(b => brandEl.add(new Option(b === 'Other' ? MISSING_LABEL : b, b)));
+    brandEl.add(new Option(OTHER_BRAND, OTHER_BRAND));
 
   /* ===== العيوب على خطوتين: الفئة أولًا ثم العيب ===== */
   faultCatEl.add(new Option('اختار فئة العيب...', ''));
@@ -448,11 +481,14 @@
     phoneArt.innerHTML = phoneSVG(cols[0], cols[1], 'front') + phoneSVG(cols[0], cols[1], 'back');
     modelName.textContent = modelEl.value === MISSING_LABEL ? '' : modelEl.value;
     brandName.textContent = brandEl.value === 'Other' ? '' : brandEl.value;
+     const oh = document.getElementById('otherHint');
+    if (oh) oh.style.display = (brandEl.value === OTHER_BRAND || modelEl.value === OTHER_MODEL) ? 'block' : 'none';
   }
 
-  function loadModels() {
+    function loadModels() {
     modelEl.innerHTML = '';
     (PHONES[brandEl.value] || []).forEach(m => modelEl.add(new Option(m, m)));
+    modelEl.add(new Option(OTHER_MODEL, OTHER_MODEL));
     updateCard();
   }
 
