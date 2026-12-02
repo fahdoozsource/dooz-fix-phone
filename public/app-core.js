@@ -43,7 +43,7 @@ const removeImg = document.getElementById('removeImg');
 const counterEl = document.getElementById('counter');
 const composerEl = document.getElementById('composer');
 const endedEl = document.getElementById('ended');
-const copyAllBtn = document.getElementById('copyAll');
+const copyAllBtn = document.getElementById('copyAll') || document.getElementById('copyLast');
 const unsolvedBtn = document.getElementById('unsolvedBtn');
 const solvedBtn = document.getElementById('solvedBtn');
 const phoneArt = document.getElementById('phoneArt');
@@ -269,7 +269,7 @@ function resetToSetup() {
   previewBox.style.display = 'none'; counterEl.style.display = 'none';
   composerEl.style.display = ''; endedEl.style.display = 'none';
   solvedBtn.disabled = true; unsolvedBtn.disabled = true;
-  solvedBtn.querySelector('span').textContent = T.solved;
+   { const sp = solvedBtn.querySelector('span'); if (sp) sp.textContent = T.solved; }
   setBusy(false);
   document.querySelectorAll('.modal-back.open').forEach((m) => m.classList.remove('open'));
   document.getElementById('chat').style.display = 'none';
@@ -283,8 +283,10 @@ function resetToSetup() {
   setupMsg.textContent = '';
   window.scrollTo(0, 0);
 }
-document.getElementById('homeBtn').addEventListener('click', resetToSetup);
-document.getElementById('restart').addEventListener('click', resetToSetup);
+['homeBtn', 'backBtn', 'restart'].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('click', resetToSetup);
+});
 
 /* ===== الصور ===== */
 function shrinkImage(file) {
