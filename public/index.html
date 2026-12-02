@@ -378,6 +378,15 @@
   </div>
 </div>
 
+  <script>
+window.addEventListener('error', function (e) {
+  var d = document.createElement('div');
+  d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#7f1d1d;color:#fff;padding:8px;font:12px/1.5 monospace;direction:ltr;white-space:pre-wrap';
+  d.textContent = (e.message || 'error') + ' @ ' + String(e.filename || '').split('/').pop() + ':' + e.lineno;
+  (document.body || document.documentElement).appendChild(d);
+});
+    </script>
+
 <script src="phones.js"></script>
 <script>
   const MAX_FOLLOWUPS = 5;
