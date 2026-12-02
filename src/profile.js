@@ -11,7 +11,7 @@ const KEYS = ['الاسم', 'سنة النزول', 'النظام', 'المواص
 export const profileKey = (brand, model) => 'pinfo:' + hash36(normKey(brand + ' ' + model));
 
 function usable(brand, model) {
-  return model && model !== 'غير محدد' && String(brand + model).length > 2;
+  return model && model !== 'غير محدد' && model !== 'موديل آخر' && brand !== 'هاتف آخر' && String(brand + model).length > 2;
 }
 
 // قراءة من الكاش فقط. state: hit | neg | miss
