@@ -435,3 +435,33 @@ function send() {
   const t = textEl.value.trim();
   const img = pendingImage;
   if (submitUser(t, img, false)) { textEl
+
+    /* نسخ المحادثة كلها من أولها لآخرها */
+if (copyAllBtn) {
+  const copyLbl = copyAllBtn.querySelector('span') || copyAllBtn;
+  copyLbl.textContent = 'نسخ المحادثة';
+  copyAllBtn.addEventListener('click', async () => {
+    const head =
+      'الجهاز: ' + (info.brand || '') + ' ' + (info.model || '') +
+      (info.os ? ' | النظام: ' + info.os : '') +
+      (info.fault ? ' | العيب: ' + info.fault : '');
+    const body = messages
+      .map((m) => (m.role === 'user' ? 'العميل: ' : 'الفني: ') + (m.text || (m.media ? '(صورة)' : '')))
+      .join('\n\n');
+    const all = head + '\n\n' + body;
+    try {
+      await navigator.clipboard.writeText(all);
+    } catch (_) {
+      const ta = document.createElement('textarea');
+      ta.value = all;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (__) {}
+      ta.remove();
+    }
+    copyLbl.textContent = T.copyDone;
+    setTimeout(() => { copyLbl.textContent = 'نسخ المحادثة'; }, 1500);
+  });
+}
