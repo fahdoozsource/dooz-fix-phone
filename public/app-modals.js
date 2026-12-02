@@ -67,7 +67,8 @@ document.getElementById('mmSend').addEventListener('click', () => {
 const ms = bindModal(document.getElementById('suggestBtn'), 'modalSuggest', 'msCancel', () => {
   document.getElementById('msStatus').textContent = '';
 });
-document.getElementById('suggestBtn2').addEventListener('click', ms.open);
+const sg2 = document.getElementById('suggestBtn2');
+if (sg2) sg2.addEventListener('click', ms.open);
 document.getElementById('msSend').addEventListener('click', () => {
   const message = document.getElementById('msMsg').value.trim();
   const st = document.getElementById('msStatus');
@@ -112,7 +113,8 @@ function markSolved(text) {
   if (solvedSent) return;
   solvedSent = true;
   sendOutcome('solved', text || '');
-  solvedBtn.querySelector('span').textContent = T.solvedDone;
+  const sp = solvedBtn.querySelector('span');
+  if (sp) sp.textContent = T.solvedDone;
   solvedBtn.disabled = true;
 }
 // تخطي أو قفل النافذة من غير كتابة = اتحلت من غير تفاصيل
