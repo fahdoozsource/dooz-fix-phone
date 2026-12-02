@@ -43,6 +43,7 @@ export function isThanksOnly(text) {
   return !hasMore && words.length <= 6;
 }
 
+
 export function detectSignal(text) {
   const n = normalizeAr(text);
   if (!n || n.length > 400) return null;
@@ -176,3 +177,4 @@ export function primaryFromParsed(parsed, hash36, normKey) {
   if (!cause || !fix) return null;
   return { id: hash36(normKey(cause).slice(0, 50)), s: ('المشكلة: ' + cause + ' | الحل: ' + fix).slice(0, 280) };
 }
+
