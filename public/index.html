@@ -448,7 +448,7 @@
   };
 
   Object.keys(PHONES).forEach(b => brandEl.add(new Option(b === 'Other' ? MISSING_LABEL : b, b)));
-    brandEl.add(new Option(OTHER_BRAND, OTHER_BRAND));
+     brandEl.add(new Option('مش لاقي جهازك', 'Other'));
 
   /* ===== العيوب على خطوتين: الفئة أولًا ثم العيب ===== */
   faultCatEl.add(new Option('اختار فئة العيب...', ''));
@@ -488,7 +488,7 @@
     function loadModels() {
     modelEl.innerHTML = '';
     (PHONES[brandEl.value] || []).forEach(m => modelEl.add(new Option(m, m)));
-    modelEl.add(new Option(OTHER_MODEL, OTHER_MODEL));
+    modelEl.add(new Option('مش لاقي موديل جهازك', MISSING_LABEL));
     updateCard();
   }
 
