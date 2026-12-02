@@ -11,8 +11,8 @@
         const list = PHONES[x.brand];
         if (!list || !x.model) return;
         if (list.some((m) => norm(m) === norm(x.model))) return;
-        // نضيف الموديل قبل آخر خيار (مش لاقي جهازك) عشان يفضل آخر حاجة في القايمة
-        list.splice(Math.max(0, list.length - 1), 0, x.model);
+       // بنضيف الموديل في آخر القايمة، و«موديل آخر» بيتضاف بعدها لوحده من index.html
+        list.push(x.model);
         changed = true;
       });
       if (!changed || typeof loadModels !== 'function') return;
