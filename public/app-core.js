@@ -434,8 +434,24 @@ function send() {
   if (typeof rec !== 'undefined' && rec && rec.state === 'recording' && !recTarget) { stopRec(); return; }
   const t = textEl.value.trim();
   const img = pendingImage;
-  if (submitUser(t, img, false)) { textEl
+    if (submitUser(t, img, false)) {
+    textEl.value = '';
+    pendingImage = null;
+    previewBox.style.display = 'none';
+  }
+}
 
+sendBtn.addEventListener('click', send);
+textEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && window.innerWidth > 700) { e.preventDefault(); send(); }
+});
+
+function buildConversation(max) {
+  return messages
+    .map((m) => (m.role === 'user' ? 'العميل: ' : 'الفني: ') + (m.text || '') + (m.media ? ' [صورة]' : ''))
+    .join('\n\n')
+    .slice(0, max || 6000);
+    }
       /* نسخ المحادثة كلها من أولها لآخرها */
 if (copyAllBtn) {
   const copyLbl = copyAllBtn.querySelector('span') || copyAllBtn;
