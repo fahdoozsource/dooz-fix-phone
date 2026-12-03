@@ -23,24 +23,9 @@ export async function sendMail(env, subject, text) {
   }
 }
 
-const TITLES = {
+export const TITLES = {
   suggestion: '💡 اقتراح جديد للموقع',
   'missing-model': '📱 جهاز ناقص من القايمة',
   unsolved: '⚠️ مشكلة ماتحلتش مع عميل'
 };
-
-
-export function feedbackMail(entry) {
-  const lines = [
-    'النوع: ' + (TITLES[entry.type] || entry.type),
-    entry.brand ? 'الماركة: ' + entry.brand : '',
-    entry.model ? 'الموديل: ' + entry.model : '',
-    entry.message ? '\nالرسالة:\n' + entry.message : '',
-    entry.contact ? '\nوسيلة التواصل: ' + entry.contact : '',
-    entry.conversation ? '\n----- المحادثة -----\n' + entry.conversation : '',
-    '\nالوقت: ' + new Date(entry.at || Date.now()).toISOString()
-  ].filter(Boolean);
-  const subject = (TITLES[entry.type] || 'رسالة جديدة') + (entry.model ? ' - ' + entry.model : '');
-  return { subject, text: lines.join('\n') };
-}
 

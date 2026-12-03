@@ -12,6 +12,7 @@ import { editor } from './src/agents/editor-agent.js';
 import { assembler } from './src/agents/assembler.js';
 import { handleFeedback, handleOutcome, handleTranscribe, handleTts, jsonResponse } from './src/api.js';
 import { weeklyUpdate, handleModels } from './src/weekly.js';
+import { weeklyDigest } from './src/agents/weekly-analyst.js';
 
 const MAX_USER_MESSAGES = 6;
 const MAX_IMAGES_PER_SESSION = 5;
@@ -170,6 +171,7 @@ export default {
     return env.ASSETS.fetch(request);
   },
   async scheduled(event, env, ctx) {
+    ctx.waitUntil(runAgent('weeklyAnalyst', weeklyDigest, makeCtx({ env })));
     ctx.waitUntil(weeklyUpdate(env));
   }
 };

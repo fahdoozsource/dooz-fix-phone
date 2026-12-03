@@ -12,7 +12,7 @@ export const AGENTS = Object.freeze({
   pricing: agent('pricing', 'مصطفى', 'الأسعار', 'src/agents/pricing-agent.js', 2, 'on-demand', true),
   editor: agent('editor', 'أ. هدى', 'المدقق', 'src/agents/editor-agent.js', 3, 'no', true),
   assembler: agent('assembler', 'منى', 'رئيسة التحرير', 'src/agents/assembler.js', 3, 'no', true),
-  weeklyAnalyst: agent('weeklyAnalyst', 'نور', 'السكرتيرة', 'src/agents/weekly-analyst.js', 4, 'optional'),
+  weeklyAnalyst: agent('weeklyAnalyst', 'نور', 'السكرتيرة', 'src/agents/weekly-analyst.js', 4, 'no', true),
   skillDeveloper: agent('skillDeveloper', 'د. طارق', 'مدرّب الفريق', 'src/agents/skill-developer.js', 4, 'cron'),
   watchdog: agent('watchdog', 'عم صبري', 'الأمن', 'src/agents/watchdog.js', 4, 'no')
 });
