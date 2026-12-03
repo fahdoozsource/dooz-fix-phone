@@ -1,4 +1,5 @@
 import { getPhoneInfo } from './src/data/index.js';
+import { getKnowledge } from './src/data/knowledge.js';
 import { getStr, DEFAULT_LANG } from './src/strings.js';
 import { loadKbEntries, buildKbText, recordShown, sanitizeLearn, planOutcome, applyDelta } from './src/kb.js';
 import { errOut } from './src/gemini.js';
@@ -36,6 +37,8 @@ async function runDiagnose(data, env, ctx) {
 
   let staticInfo = '';
   try { staticInfo = getPhoneInfo(brand, modelName) || ''; } catch (_) { staticInfo = ''; }
+
+  try { staticInfo = [staticInfo, getKnowledge(brand, modelName, fault + ' ' + desc)].filter(Boolean).join('\n'); } catch (_) {}
 
   const rawMessages = Array.isArray(data.messages) ? data.messages : [];
   const userMessages = rawMessages.filter((m) => m && m.role === 'user');

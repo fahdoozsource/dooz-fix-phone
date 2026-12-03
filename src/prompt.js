@@ -19,6 +19,8 @@ const UI_HINTS = [
   [/nokia|نوكيا/i, 'نوكيا: أندرويد الخام (Android One) غالبًا.'],
   [/sony|سوني/i, 'سوني: أندرويد قريب من الخام.'],
   [/zte|nubia|نوبيا/i, 'زد تي إي ونوبيا: واجهة Nubia UI أو MyOS، وفي ريد ماجيك واجهة RedMagic OS.'],
+  [/asus|rog|zenfone|اسوس|أسوس/i, 'أسوس: ROG UI في هواتف ROG، وZenUI في Zenfone، وأدوات الألعاب في Armoury Crate.'],
+  [/nothing|cmf|ناثينج/i, 'ناثينج وCMF: واجهة Nothing OS، وإعدادات الإضاءة في Glyph Interface لو الموديل فيه.'],
   [/lenovo|ليونوفو|لينوفو/i, 'لينوفو: واجهة ZUI أو أندرويد قريب من الخام حسب الجهاز.']
 ];
 

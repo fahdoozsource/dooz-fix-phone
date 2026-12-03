@@ -7,7 +7,7 @@ import { researchProfile } from "./profile.js"
 import { sendMail } from "./mailer.js"
 
 const BRANDS = ['Samsung', 'Apple iPhone', 'Xiaomi', 'Oppo', 'Realme', 'Huawei', 'Honor', 'Vivo', 'Infinix',
-  'Tecno', 'Google Pixel', 'OnePlus', 'Motorola', 'Nokia', 'Sony', 'ZTE / Nubia', 'Lenovo', 'Itel'];
+  'Tecno', 'Google Pixel', 'OnePlus', 'Motorola', 'Nokia', 'Sony', 'ZTE / Nubia', 'Lenovo', 'Itel', 'ASUS', 'Nothing'];
 const MAX_NEW = 6;
 const LIST_KEY = 'dyn:models';
 const PENDING_KEY = 'dyn:pending';
