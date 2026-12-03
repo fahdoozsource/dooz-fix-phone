@@ -6,6 +6,10 @@ const text = (body, type) =>
 export const robotsTxt = (origin) =>
   text('User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ' + origin + '/sitemap.xml\n', 'text/plain');
 
+// ملف إثبات ملكية الموقع في Google Search Console (ما يتشالش). بيترد من هنا عشان يرجع 200 من غير تحويل.
+export const GOOGLE_VERIFY_PATH = '/googlee174a4bc68f7692d.html';
+export const googleVerify = () => text('google-site-verification: googlee174a4bc68f7692d.html', 'text/html');
+
 export const sitemapXml = (origin) =>
   text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     '  <url><loc>' + origin + '/</loc></url>\n</urlset>\n', 'application/xml');

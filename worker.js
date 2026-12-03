@@ -1,5 +1,5 @@
 import { getPhoneInfo } from './src/data/index.js';
-import { robotsTxt, sitemapXml, withSeoTags } from './src/seo.js';
+import { robotsTxt, sitemapXml, withSeoTags, GOOGLE_VERIFY_PATH, googleVerify } from './src/seo.js';
 import { getKnowledge } from './src/data/knowledge.js';
 import { getStr, DEFAULT_LANG } from './src/strings.js';
 import { loadKbEntries, buildKbText, recordShown, sanitizeLearn, planOutcome, applyDelta } from './src/kb.js';
@@ -169,6 +169,7 @@ export default {
         catch (e) { console.log('[tts] unexpected error:', e && e.message); return jsonResponse({ error: 'tts', code: 'tts' }, 500); }
       });
     }
+    if (url.pathname === GOOGLE_VERIFY_PATH) return googleVerify();
     if (url.pathname === '/robots.txt') return robotsTxt(url.origin);
     if (url.pathname === '/sitemap.xml') return sitemapXml(url.origin);
     if (url.pathname === '/' || url.pathname === '/index.html') return withSeoTags(request, env, url.origin);
