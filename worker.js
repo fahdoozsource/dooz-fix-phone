@@ -1,23 +1,19 @@
-import { getPhoneInfo } from './netlify/functions/phone-data/index.js';
+import { getPhoneInfo } from './src/data/index.js';
 import { getStr, DEFAULT_LANG } from './src/strings.js';
-import {
-  cleanAnswer, isPriceQuestion, isThanksOnly, detectSignal, parseTagged,
-  buildFaultBody, buildFeatureBody, primaryFromParsed
-} from './src/text.js';
-import {
-  hash36, normKey, loadKbEntries, buildKbText, findProven, recordShown,
-  sanitizeLearn, planOutcome, applyDelta
-} from './src/kb.js';
-import { callGemini, extractAnswer, errOut, MODELS, FAST_MODELS, MAIN_TIMEOUT_MS } from './src/gemini.js';
-import { buildSystemPrompt, OTHER_DEVICE_REPLY } from './src/prompt.js';
-import { lookupPrices, formatPrices } from './src/prices.js';
-import { loadProfile, researchProfile, maybeInWarranty } from './src/profile.js';
-import { handleFeedback, handleOutcome, handleTranscribe, handleTts, jsonResponse, sanitizeBase64 } from './src/api.js';
+import { loadKbEntries, buildKbText, recordShown, sanitizeLearn, planOutcome, applyDelta } from './src/kb.js';
+import { errOut } from './src/gemini.js';
+import { loadProfile, researchProfile } from './src/profile.js';
+import { makeCtx, runAgent, STATUS } from './src/core/contract.js';
+import { receptionist } from './src/agents/receptionist.js';
+import { techExpert } from './src/agents/tech-expert.js';
+import { pricing } from './src/agents/pricing-agent.js';
+import { editor } from './src/agents/editor-agent.js';
+import { assembler } from './src/agents/assembler.js';
+import { handleFeedback, handleOutcome, handleTranscribe, handleTts, jsonResponse } from './src/api.js';
 import { weeklyUpdate, handleModels } from './src/weekly.js';
 
 const MAX_USER_MESSAGES = 6;
 const MAX_IMAGES_PER_SESSION = 5;
-const MAX_TEXT_LENGTH = 2000;
 
 async function runDiagnose(data, env, ctx) {
   const lang = String(data.lang || DEFAULT_LANG);
@@ -60,17 +56,17 @@ async function runDiagnose(data, env, ctx) {
   const lastHasImage = !!(lastUser && lastUser.media && lastUser.media.data);
   const lastText = String((lastUser && lastUser.text) || '');
 
+  const desk = await runAgent('receptionist', receptionist, makeCtx({ lastText, lastHasImage, isFirstReply }));
+  const intent = desk.status === STATUS.OK ? desk.data : { thanksOnly: false, signal: null, priceQuestion: false };
+
   let learnOut = learnIn;
-  if (!isFirstReply && learnIn) {
-    const sig = !lastHasImage && isThanksOnly(lastText) ? 'solved' : detectSignal(lastText);
-    if (sig) {
-      const { l, d } = planOutcome(learnIn, sig);
-      learnOut = l;
-      bg(applyDelta(env, brand, modelName, fault, l.fp, d));
-    }
+  if (learnIn && intent.signal) {
+    const { l, d } = planOutcome(learnIn, intent.signal);
+    learnOut = l;
+    bg(applyDelta(env, brand, modelName, fault, l.fp, d));
   }
 
-  if (!isFirstReply && !lastHasImage && isThanksOnly(lastText)) {
+  if (intent.thanksOnly) {
     return { answer: S.thanksReply + '\n' + S.farewell, ended, learn: learnOut };
   }
 
@@ -80,11 +76,11 @@ async function runDiagnose(data, env, ctx) {
     if (m && m.role !== 'user' && typeof m.text === 'string' && m.text.trim()) { lastBotText = m.text.trim(); break; }
   }
 
-    const prevUserText = userMessages.length >= 2
+  const prevUserText = userMessages.length >= 2
     ? String(userMessages[userMessages.length - 2].text || '')
     : '';
 
-  const needPrices = isPriceQuestion(lastText);
+  const needPrices = intent.priceQuestion;
 
   // ملف الجهاز (بحث مرة واحدة لكل موديل ثم كاش) + الحالات المسجلة بالتوازي
   const profileTask = (async () => {
@@ -95,86 +91,42 @@ async function runDiagnose(data, env, ctx) {
       return p ? { state: 'hit', text: p.text, year: p.year } : { state: 'neg' };
     }
     return c;
-  })();
-  const [profile, kbEntries] = await Promise.all([profileTask, loadKbEntries(env, brand, modelName, fault)]);
+  })().catch((e) => {
+    console.log('[profile] error:', e && e.message);
+    return { state: 'miss' };
+  });
+  const [profile, kbEntries] = await Promise.all([profileTask, loadKbEntries(env, brand, modelName, fault).catch(() => [])]);
 
-  const kbText = buildKbText(kbEntries);
-  const system = buildSystemPrompt({
+  const promptInput = {
     brand, modelName, os, fault, desc, isFirstReply, staticInfo,
-    profileText: profile.state === 'hit' ? profile.text : '', kbText
-  });
+    profileText: profile.state === 'hit' ? profile.text : '', kbText: buildKbText(kbEntries)
+  };
 
-  const history = rawMessages.map((m) => {
-    const parts = [];
-    const text = typeof m.text === 'string' ? m.text.slice(0, MAX_TEXT_LENGTH).trim() : '';
-    if (text) parts.push({ text });
-    const base64Data = m.media && m.media.data ? sanitizeBase64(m.media.data) : '';
-    if (base64Data) {
-      const mimeType =
-        m.media && typeof m.media.mimeType === 'string' && m.media.mimeType.startsWith('image/') ? m.media.mimeType : 'image/jpeg';
-      parts.push({ inlineData: { mimeType, data: base64Data } });
-    }
-    if (parts.length === 0) parts.push({ text: ' ' });
-    return { role: m.role === 'user' ? 'user' : 'model', parts };
-  });
+  const [diagnosis, prices] = await Promise.all([
+    runAgent('techExpert', techExpert, makeCtx({ key: KEY, startedAt, rawMessages, isFirstReply, promptInput })),
+    needPrices
+      ? runAgent('pricing', pricing, makeCtx({
+          key: KEY, startedAt, query: { brand, modelName, fault, desc, lastText, lastBotText, prevUserText }
+        }))
+      : Promise.resolve(null)
+  ]);
+  if (diagnosis.status !== STATUS.OK) return errOut((diagnosis.data && diagnosis.data.code) || 'unknown', lang);
 
-  const body = { systemInstruction: { parts: [{ text: system }] }, contents: history };
+  // لو المدقق وقع، الرد الخام يكمل بدل ما العميل ياخد خطأ
+  const edited = await runAgent('editor', editor, makeCtx({ raw: diagnosis.data.raw, brand, modelName, os }));
+  const priceRes = prices && prices.status === STATUS.OK ? prices.data : null;
 
-  // بند 9: الرد الأول بيشيل حد الكلمات، فرفعنا maxTokens والمهلة
-  const mainOpts = isFirstReply
-  ? { models: MODELS, timeoutMs: MAIN_TIMEOUT_MS, maxTokens: 4500, temperature: 0.2 }
-  : { models: FAST_MODELS, timeoutMs: 20000, maxTokens: 700, temperature: 0.2 };
-  
-  const pricePromise = needPrices
-  ? lookupPrices(KEY, startedAt, { brand, modelName, fault, desc, lastText, lastBotText, prevUserText }).catch((e) => {
-      console.log('[prices] exception:', e && e.message);
-      return null;
-    })
-  : Promise.resolve(null);
+  const final = await runAgent('assembler', assembler, makeCtx({
+    S, isFirstReply, ended, needPrices, priceRes, fault, modelName, profile, kbEntries,
+    answer: edited.status === STATUS.OK ? edited.data.answer : diagnosis.data.raw
+  }));
+  if (final.status !== STATUS.OK) return errOut('unknown', lang);
 
-  const [result, priceRes] = await Promise.all([callGemini(KEY, body, startedAt, mainOpts), pricePromise]);
-  if (!result.ok) return errOut(result.code, lang);
-
-  let answer = cleanAnswer(extractAnswer(result.json), brand, modelName, os);
-  if (!answer) answer = S.noAnswer;
-
-  // لو الموديل رد بجملة "جهاز تاني": نرجّع الجملة الثابتة بس، من غير أسعار ولا إضافات
-  if (!isFirstReply && answer.includes('اختيار جهاز تاني')) {
-    return { answer: OTHER_DEVICE_REPLY, ended, learn: learnOut || null };
+  const { answer, primary } = final.data;
+  if (primary) {
+    learnOut = { fp: primary.id, o: null, c: false };
+    bg(recordShown(env, brand, modelName, fault, primary));
   }
-
-  const priceBlock = needPrices ? (priceRes ? formatPrices(priceRes, S) : S.priceFail) : '';
-
-  if (isFirstReply) {
-    const parsed = parseTagged(answer);
-    const isFeature = /^ميزة أو إعداد/.test(fault) || parsed.kind === 'feature';
-    const blocks = [S.welcome];
-
-    if (isFeature) {
-      blocks.push(buildFeatureBody(parsed) || answer);
-      if (priceBlock) blocks.push(priceBlock);
-    } else {
-      blocks.push(S.intro);
-      const proven = findProven(kbEntries);
-      if (proven) blocks.push(S.proven(modelName, proven.n, proven.solution, proven.fromCustomer));
-      if (parsed.warranty && profile.state === 'hit' && maybeInWarranty(profile.year)) blocks.push(S.warranty(profile.year));
-      blocks.push(buildFaultBody(parsed, S) || answer);
-      if (parsed.question) blocks.push(parsed.question.trim());
-      if (priceBlock) blocks.push(priceBlock);
-      blocks.push(S.outro);
-
-      const primary = primaryFromParsed(parsed, hash36, normKey);
-      if (primary) {
-        learnOut = { fp: primary.id, o: null, c: false };
-        bg(recordShown(env, brand, modelName, fault, primary));
-      }
-    }
-    answer = blocks.join('\n\n');
-  } else if (priceBlock) {
-    answer = answer + '\n\n' + priceBlock;
-  }
-
-  if (ended) answer = answer + '\n\n' + S.farewell;
   return { answer, ended, learn: learnOut || null };
 }
 
