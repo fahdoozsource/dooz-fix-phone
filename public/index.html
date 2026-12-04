@@ -681,19 +681,19 @@ body.chatting .site-foot { display: none; }
     loadAdsOnce();
   }
 
-  /* إعلانات: بتتحمل مرة واحدة بس، وبعد ما المحادثة تخلص، ومش وقت الكتابة */
-  let adsLoaded = false;
+  /* إعلانات: كل إعلان بيتحمل مرة واحدة بس في الصفحة */
+  const AD_POP = 'https://abscloud.org/1/874ff09aab22bd38d4efee2c09fc7743';
+  const adsDone = {};
+  window.dfpLoadAd = function (src) {
+    if (adsDone[src]) return;
+    adsDone[src] = true;
+    const s = document.createElement('script');
+    s.async = true; s.src = src; s.setAttribute('data-cfasync', 'false');
+    document.body.appendChild(s);
+  };
+  /* بعد ما المحادثة تخلص: الـPopunder بس (الـSocial Bar بيظهر من أول المحادثة) */
   function loadAdsOnce() {
-    if (adsLoaded) return;
-    adsLoaded = true;
-    setTimeout(() => {
-      ['https://bauval.org/14/83af3d5007816fb53d952ad148589086',
-       'https://abscloud.org/1/874ff09aab22bd38d4efee2c09fc7743'].forEach((src) => {
-        const s = document.createElement('script');
-        s.async = true; s.src = src; s.setAttribute('data-cfasync', 'false');
-        document.body.appendChild(s);
-      });
-    }, 2500);
+    setTimeout(() => window.dfpLoadAd(AD_POP), 2500);
   }
 
   /* ===== بند 17: اختيار جهاز تاني من جوه الشات من غير ريفرش ===== */
@@ -877,6 +877,7 @@ body.chatting .site-foot { display: none; }
     document.getElementById('setup').style.display = 'none';
     document.getElementById('chat').style.display = 'flex';
     document.body.classList.add('chatting');
+    window.dfpLoadAd('https://bauval.org/14/83af3d5007816fb53d952ad148589086');
     const first = 'السلام عليكم، معايا ' + info.brand + ' ' + info.model + '، والمشكلة: ' + faultEl.value + (info.desc ? '. ' + info.desc : '');
     messages.push({ role: 'user', text: first });
     recordStart(); saveActive();
@@ -1384,6 +1385,7 @@ body.chatting .site-foot { display: none; }
     document.getElementById('setup').style.display = 'none';
     document.getElementById('chat').style.display = 'flex';
     document.body.classList.add('chatting');
+    window.dfpLoadAd('https://bauval.org/14/83af3d5007816fb53d952ad148589086');
     a.messages.forEach(m => addMsg((m.img ? '📷 ' : '') + String(m.text || ''), m.role === 'user' ? 'me' : 'bot'));
     const lastModel = messages.filter(m => m.role === 'model').pop();
     if (lastModel) { lastBotReply = lastModel.text; showResultButtons(); }
