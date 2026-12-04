@@ -14,6 +14,9 @@
 <meta property="og:description" content="اعرف سبب عطل موبايلك وحله: شاشة، بطارية، شحن، شبكة، كاميرا وسوفت وير. تشخيص بالعربي لموبايلات Samsung و iPhone و Xiaomi و Oppo و Realme وغيرها.">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"DOOZ FIX PHONE","description":"اعرف سبب عطل موبايلك وحله: شاشة، بطارية، شحن، شبكة، كاميرا وسوفت وير. تشخيص بالعربي لموبايلات Samsung و iPhone و Xiaomi و Oppo و Realme وغيرها.","applicationCategory":"UtilitiesApplication","operatingSystem":"Web","inLanguage":"ar"}</script>
+<link rel="icon" href="/favicon.png" type="image/png">
+<link rel="shortcut icon" href="/favicon.ico">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;800&display=swap" rel="stylesheet">
@@ -236,6 +239,21 @@
 }
 #camBtn::before { -webkit-mask-image: var(--ico-cam); mask-image: var(--ico-cam); }
 #micBtn.rec::before, .field-mic.rec::before { display: none; }
+/* ===== تكبير الشات + زراير المشاركة ===== */
+body.chatting { padding: 6px; }
+body.chatting .box { padding: 8px; border-radius: 16px; }
+body.chatting .head { margin-bottom: 4px; }
+body.chatting .head h1.brand { font-size: 15px; }
+body.chatting .site-foot { display: none; }
+#chat { height: calc(100vh - 62px); height: calc(100dvh - 62px); min-height: 480px; max-height: none; }
+#log { padding: 8px 0; }
+.msg { max-width: 96%; font-size: 16.5px; line-height: 2; padding: 12px 16px; }
+#composer { margin-top: 6px; padding: 8px; }
+#composer textarea { min-height: 46px; max-height: 120px; }
+#tools button { padding: 9px 18px; }
+.chat-top .share-chat { grid-column: 1 / -1; order: 5; }
+.share-inline { width: auto; margin: 10px 0 0; padding: 9px 18px; font-size: 14px; color: #06101f; background: linear-gradient(90deg, var(--cyan), var(--violet)); }
+.usage-hint { text-align: center; margin: 10px 0 0; font-size: 13px; color: var(--muted); line-height: 1.7; }
 </style>
 </head>
 <body>
@@ -287,8 +305,10 @@
     <div class='hint' id='otherHint' style='display:none'>اكتب اسم هاتفك وموديله في وصف المشكلة، عشان الفني يعرفه.</div>
     <div id="setupMsg"></div>
     <button id="start">ابدأ الكلام مع الفني</button>
+    <div id="usageHint" class="usage-hint"></div>
      <div class="link-row">
       <button id="suggestBtn" class="ghost-btn" type="button">اقتراح لتطوير الموقع</button>
+      <button class="ghost-btn js-share" type="button">🔗 شارك الموقع</button>
     </div>
     <button id="missingBtn" type="button" hidden></button>
   </div>
@@ -300,6 +320,7 @@
         <button id="suggestBtn2" class="copy-btn" type="button">💡 اقتراح لتطوير الموقع</button>
         <button id="unsolvedBtn" class="mini-btn bad" type="button">المشكلة ماتحلتش معايا</button>
         <button id="solvedBtn" class="mini-btn good" type="button">اتحلت ✅</button>
+        <button class="copy-btn share-chat js-share" type="button">🔗 شارك الموقع مع حد محتاجه</button>
       </div>
       <button id="copyAll" class="copy-btn" type="button">نسخ المحادثة</button>
     </div>
@@ -324,8 +345,7 @@
 </div>
 
 <footer class="site-foot">
-  <button id="shareSite" type="button" class="share-btn">🔗 شارك الموقع مع حد محتاجه</button>
-  <nav aria-label="روابط الموقع"><a href="/guides/">أدلة الأعطال</a> · <a href="/privacy">سياسة الخصوصية</a></nav>
+  <nav aria-label="روابط الموقع"><a href="/guides/">أدلة أعطال الموبايلات الشائعة</a> · <a href="/privacy">سياسة الخصوصية</a></nav>
 </footer>
 
 <div class="modal-back" id="modalMissing" role="dialog" aria-modal="true" aria-labelledby="mmTitle">
@@ -560,7 +580,7 @@
 
   // الرسالتين الثابتتين بيظهروا فورًا في أول رد (نفس نص src/strings.js)، والتشخيص ييجي بعدهم
   const WELCOME = 'وعليكم السلام ورحمة الله وبركاته، أهلًا بك في ورشة «دوز فيكس فون» (لتشخيص مشاكل وأعطال الهواتف).';
-  const INTRO = 'دي كل المشاكل المحتملة اللي ممكن تكون سبب العطل (من الأرجح للأقل)، تابع معايا خطوة بخطوة، وإن شاء الله مشكلتك هتتحل.';
+  const INTRO = 'دي كل المشاكل المحتملة اللي ممكن تكون سبب العطل، تابع معايا خطوة بخطوة، وإن شاء الله مشكلتك هتتحل.';
   let greetEl = null;
 
   function showGreeting() {
@@ -595,9 +615,7 @@
       const s = Math.floor((Date.now() - t0) / 1000);
       const left = expected - s;
       if (left > 0) {
-        txt.textContent = isFirst
-          ? 'جاري مراجعة مشكلتك... الرد متوقع خلال حوالي ' + left + ' ثانية'
-          : 'الفني بيراجع ردك... الرد متوقع خلال حوالي ' + left + ' ثانية';
+        txt.textContent = isFirst ? 'جاري مراجعة مشكلتك...' : 'الفني بيراجع ردك...';
       } else {
         txt.textContent = 'لسه بيجهز الرد... عدّى ' + s + ' ثانية، استنى شوية';
       }
@@ -623,6 +641,7 @@
   }
 
   function endChat() {
+    clearActive();
     composerEl.style.display = 'none';
     counterEl.style.display = 'none';
     endedEl.style.display = 'block';
@@ -632,6 +651,7 @@
   /* ===== بند 17: اختيار جهاز تاني من جوه الشات من غير ريفرش ===== */
   function resetToSetup() {
     sid++;
+    clearActive(); updateUsageHint();
     cancelRec();
     hideThinking();
     info = {}; messages = []; pendingImage = null; followups = 0;
@@ -653,7 +673,12 @@
     setupMsg.textContent = '';
     window.scrollTo(0, 0);
   }
-  document.getElementById('backBtn').addEventListener('click', resetToSetup);
+  document.getElementById('backBtn').addEventListener('click', () => {
+    const live = lsGet(ACTIVE_KEY);
+    if (live && followups < MAX_FOLLOWUPS &&
+        !confirm('لو رجعت دلوقتي هتبدأ تشخيص جديد، وده هيتحسب من التشخيصات الأربعة. تكمل؟')) return;
+    resetToSetup();
+  });
   document.getElementById('suggestBtn2').addEventListener('click', () => document.getElementById('suggestBtn').click());
 
   function shrinkImage(file) {
@@ -780,6 +805,7 @@
     lastBotReply = answer;
     const shown = withoutGreeting(answer);
     messages.push({ role: 'model', text: answer });
+    saveActive();
     if (shown) addMsg(shown, 'bot');
     showResultButtons();
     if (followups >= MAX_FOLLOWUPS) endChat();
@@ -796,6 +822,7 @@
       setupMsg.textContent = 'اكتب المشكلة في خانة الشرح الأول.';
       return;
     }
+    if (diagnosesLeft() <= 0) { setupMsg.textContent = limitMessage(); updateUsageHint(); return; }
     info = {
       brand: brandEl.value,
       model: modelEl.value,
@@ -808,6 +835,7 @@
     document.body.classList.add('chatting');
     const first = 'السلام عليكم، معايا ' + info.brand + ' ' + info.model + '، والمشكلة: ' + faultEl.value + (info.desc ? '. ' + info.desc : '');
     messages.push({ role: 'user', text: first });
+    recordStart(); saveActive();
     addMsg(first, 'me');
     ask();
   });
@@ -825,6 +853,7 @@
     messages.push(msg);
     followups++;
     updateCounter();
+    saveActive();
     ask();
     return true;
   }
@@ -1141,6 +1170,7 @@
     sendOutcome('solved', text || '');
     solvedBtn.textContent = 'الحمد لله ✓';
     solvedBtn.disabled = true;
+    offerShare();
   }
   // تخطي أو قفل النافذة من غير كتابة = اتحلت من غير تفاصيل
   const sv = bindModal(solvedBtn, 'modalSolved', 'svSkip', () => {
@@ -1177,25 +1207,98 @@
   });
 
   restartBtn.addEventListener('click', resetToSetup);
+
+  /* ===== حد الاستخدام: 4 تشخيصات كل 24 ساعة، وإكمال المحادثة لو الصفحة اتقفلت ===== */
+  const USAGE_KEY = 'dfp_usage_v1';
+  const ACTIVE_KEY = 'dfp_active_v1';
+  const MAX_DIAG = 4;
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (_) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (_) {} }
+  function recentStarts() {
+    const a = lsGet(USAGE_KEY), now = Date.now();
+    return (Array.isArray(a) ? a : []).filter(t => typeof t === 'number' && now - t < DAY_MS);
+  }
+  function diagnosesLeft() { return Math.max(0, MAX_DIAG - recentStarts().length); }
+  function recordStart() { const a = recentStarts(); a.push(Date.now()); lsSet(USAGE_KEY, a); }
+  function limitMessage() {
+    const a = recentStarts().sort((x, y) => x - y);
+    const wait = a.length ? a[0] + DAY_MS - Date.now() : 0;
+    const when = wait >= 3600000 ? 'بعد حوالي ' + Math.ceil(wait / 3600000) + ' ساعة' : 'بعد حوالي ' + Math.max(1, Math.ceil(wait / 60000)) + ' دقيقة';
+    return 'استخدمت التشخيصات الأربعة المتاحة ليك خلال آخر 24 ساعة. تقدر تبدأ تشخيص جديد ' + when + '.';
+  }
+  function updateUsageHint() {
+    const el = document.getElementById('usageHint');
+    if (!el) return;
+    const n = diagnosesLeft();
+    if (n <= 0) { el.textContent = limitMessage(); return; }
+    if (n >= MAX_DIAG) { el.textContent = ''; return; }
+    el.textContent = 'باقي لك ' + (n === 1 ? 'تشخيص واحد' : n === 2 ? 'تشخيصين' : n + ' تشخيصات') + ' (بتتجدد كل 24 ساعة)';
+  }
+  function saveActive() {
+    if (!messages.length) return;
+    lsSet(ACTIVE_KEY, {
+      at: Date.now(), info: info, followups: followups, learn: learn, solvedSent: solvedSent,
+      messages: messages.map(m => ({ role: m.role, text: String(m.text || '').slice(0, 2000), img: !!m.media }))
+    });
+  }
+  function clearActive() { lsDel(ACTIVE_KEY); }
+
+  function restoreActive() {
+    const a = lsGet(ACTIVE_KEY);
+    if (!a || !a.info || !Array.isArray(a.messages) || !a.messages.length) return false;
+    if (Date.now() - (a.at || 0) > DAY_MS || (a.followups || 0) >= MAX_FOLLOWUPS) { clearActive(); return false; }
+    info = a.info;
+    messages = a.messages.map(m => ({ role: m.role === 'user' ? 'user' : 'model', text: String(m.text || '') }));
+    followups = a.followups || 0;
+    learn = a.learn || null;
+    solvedSent = !!a.solvedSent;
+    document.getElementById('setup').style.display = 'none';
+    document.getElementById('chat').style.display = 'flex';
+    document.body.classList.add('chatting');
+    a.messages.forEach(m => addMsg((m.img ? '📷 ' : '') + String(m.text || ''), m.role === 'user' ? 'me' : 'bot'));
+    const lastModel = messages.filter(m => m.role === 'model').pop();
+    if (lastModel) { lastBotReply = lastModel.text; showResultButtons(); }
+    if (solvedSent) { solvedBtn.textContent = 'الحمد لله ✓'; solvedBtn.disabled = true; }
+    updateCounter();
+    setBusy(false);
+    if (messages[messages.length - 1].role === 'user') {
+      showError({ error: 'الرد ماوصلش قبل ما الصفحة تتقفل.', retry: true });
+    }
+    logEl.scrollTop = logEl.scrollHeight;
+    return true;
+  }
+
+  /* ===== مشاركة الموقع ===== */
+  async function shareSite(btn) {
+    const data = { title: 'DOOZ FIX PHONE', text: 'تشخيص عطل موبايلك بالعربي ومجانًا', url: location.origin + '/' };
+    const orig = btn.textContent;
+    try {
+      if (navigator.share) { await navigator.share(data); return; }
+      await navigator.clipboard.writeText(data.url);
+      btn.textContent = 'تم نسخ الرابط ✓';
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      window.prompt('انسخ الرابط:', data.url);
+    }
+    setTimeout(function () { btn.textContent = orig; }, 2500);
+  }
+  document.querySelectorAll('.js-share').forEach(b => b.addEventListener('click', () => shareSite(b)));
+  function offerShare() {
+    const d = addMsg('الحمد لله إن المشكلة اتحلت. لو الموقع فادك، ابعته لصاحبك اللي ممكن يحتاجه.', 'bot');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'share-inline';
+    b.textContent = '🔗 ابعت الموقع لصاحبك';
+    b.addEventListener('click', () => shareSite(b));
+    d.appendChild(b);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  updateUsageHint();
+  restoreActive();
 </script>
   <script src="dyn-models.js?v=3"></script>
-  <script>
-  (function () {
-    var b = document.getElementById('shareSite');
-    if (!b) return;
-    b.addEventListener('click', async function () {
-      var data = { title: 'DOOZ FIX PHONE', text: 'تشخيص عطل موبايلك بالعربي ومجانًا', url: location.origin + '/' };
-      try {
-        if (navigator.share) { await navigator.share(data); return; }
-        await navigator.clipboard.writeText(data.url);
-        b.textContent = 'تم نسخ الرابط ✓';
-      } catch (e) {
-        if (e && e.name === 'AbortError') return;
-        window.prompt('انسخ الرابط:', data.url);
-      }
-      setTimeout(function () { b.textContent = '🔗 شارك الموقع مع حد محتاجه'; }, 2500);
-    });
-  })();
-  </script>
 </body>
 </html>
