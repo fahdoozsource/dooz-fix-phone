@@ -35,7 +35,17 @@ function buildConvo(rawMessages) {
 }
 const MAX_IMAGES_PER_SESSION = 5;
 
-async function runDiagnose(data, env, ctx, ip) {
+// مفتاح صاحب الموقع (سر OWNER_KEY في Cloudflare): بيعدّي حدود التشخيصات والرسائل والصور
+function isOwnerRequest(request, env) {
+  const k = String(request.headers.get('X-Owner-Key') || '');
+  const s = String(env.OWNER_KEY || '');
+  if (!s || s.length < 16 || k.length !== s.length) return false;
+  let d = 0;
+  for (let i = 0; i < s.length; i++) d |= k.charCodeAt(i) ^ s.charCodeAt(i);
+  return d === 0;
+}
+
+async function runDiagnose(data, env, ctx, ip, owner) {
   const lang = String(data.lang || DEFAULT_LANG);
   const S = getStr(lang);
   const KEY = env.GEMINI_API_KEY;
@@ -63,16 +73,16 @@ async function runDiagnose(data, env, ctx, ip) {
   const userMessages = rawMessages.filter((m) => m && m.role === 'user');
   const userCount = userMessages.length;
 
-  if (userCount > MAX_USER_MESSAGES) {
+  if (!owner && userCount > MAX_USER_MESSAGES) {
     return { answer: S.ended + '\n' + S.farewell, ended: true, learn: learnIn };
   }
 
   let imageCount = 0;
   for (const m of userMessages) if (m.media && m.media.data) imageCount++;
-  if (imageCount > MAX_IMAGES_PER_SESSION) return { answer: S.imgLimit, ended: false, learn: learnIn };
+  if (!owner && imageCount > MAX_IMAGES_PER_SESSION) return { answer: S.imgLimit, ended: false, learn: learnIn };
 
   const isFirstReply = userCount <= 1;
-  const ended = userCount >= MAX_USER_MESSAGES;
+  const ended = !owner && userCount >= MAX_USER_MESSAGES;
 
   const lastUser = userMessages[userMessages.length - 1];
   const lastHasImage = !!(lastUser && lastUser.media && lastUser.media.data);
@@ -104,7 +114,7 @@ async function runDiagnose(data, env, ctx, ip) {
 
   const needPrices = intent.priceQuestion;
 
-  const quota = isFirstReply ? await dailyQuota(env, ip) : null;
+  const quota = isFirstReply && !owner ? await dailyQuota(env, ip) : null;
   if (quota && quota.blocked) {
     return { error: 'وصلتوا للحد اليومي للتشخيصات من نفس الشبكة. جرّب تاني بعد ما العداد يخلص.', code: 'limit', retry: false, until: quota.until };
   }
@@ -172,12 +182,13 @@ export default {
 
     if (url.pathname === '/api/diagnose') {
       return post(async () => {
-        if (rateLimited(request, 'diagnose')) return tooMany();
+        const owner = isOwnerRequest(request, env);
+        if (!owner && rateLimited(request, 'diagnose')) return tooMany();
         let data = {};
         try { data = await request.json(); } catch (_) { return jsonResponse({ error: 'بيانات غير صحيحة', code: 'bad', retry: false }, 400); }
         let out;
         try {
-          out = await runDiagnose(data, env, ctx, request.headers.get('CF-Connecting-IP'));
+          out = await runDiagnose(data, env, ctx, request.headers.get('CF-Connecting-IP'), owner);
         } catch (e) {
           console.log('[run] unexpected error:', e && e.message);
           out = errOut('unknown', data.lang);
