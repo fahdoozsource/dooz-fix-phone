@@ -18,6 +18,20 @@ import { rateLimited, tooMany } from './src/agents/watchdog.js';
 import { researchPopular } from './src/agents/phone-researcher.js';
 
 const MAX_USER_MESSAGES = 6;
+
+// ملخص المحادثة للأسعار: عشان "هيكلف كام؟" يتفهم على القطعة اللي اتكلمنا عنها
+function buildConvo(rawMessages) {
+  const clipMid = (s, n) => {
+    const t = String(s || '').trim();
+    return t.length > n ? t.slice(0, n >> 1) + ' ... ' + t.slice(-(n >> 1)) : t;
+  };
+  return rawMessages
+    .slice(-8)
+    .map((m) => (m && m.role === 'user' ? 'العميل: ' + clipMid(m.text, 300) : 'الفني: ' + clipMid(m && m.text, 1400)))
+    .filter((x) => x.length > 12)
+    .join('\n')
+    .slice(0, 5000);
+}
 const MAX_IMAGES_PER_SESSION = 5;
 
 async function runDiagnose(data, env, ctx) {
@@ -113,7 +127,7 @@ async function runDiagnose(data, env, ctx) {
     runAgent('techExpert', techExpert, makeCtx({ key: KEY, startedAt, rawMessages, isFirstReply, promptInput })),
     needPrices
       ? runAgent('pricing', pricing, makeCtx({
-          key: KEY, startedAt, env, query: { brand, modelName, fault, desc, lastText, lastBotText, prevUserText }
+          key: KEY, startedAt, env, query: { brand, modelName, fault, desc, lastText, lastBotText, prevUserText, convo: buildConvo(rawMessages) }
         }))
       : Promise.resolve(null)
   ]);

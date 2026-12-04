@@ -67,7 +67,7 @@ const range = (S, a, b) => (a === b ? a + ' ' + S.currency : a + ' ' + S.to + ' 
 
 export function formatPrices(r, S) {
   const note = S.priceNoSource || NO_SOURCE_NOTE;
-  if (r.noPrice) return note;
+  if (r.noPrice) return S.priceFail;
   if (r.self && !r.parts.size && !r.solder && !r.fit) return S.selfFix;
   const lines = [];
   if (r.source !== 'سوق') { lines.push(note); lines.push(''); }
@@ -109,10 +109,13 @@ const FORMAT =
   'لحام|أقل سعر|أعلى سعر\n' +
   'فك|أقل سعر|أعلى سعر\n' +
   'مصدر|سوق\n' +
-  'القواعد: سطر "قطعة" لكل قطعة ستتغير ولكل نوع متاح منها، والنوع واحد من أربعة فقط: أصلي أو خلع أو هاي كوبي أو كوبي. ' +
+  'القواعد: سطر "قطعة" لكل قطعة ولكل نوع متاح منها، والنوع واحد من أربعة فقط: أصلي أو خلع أو هاي كوبي أو كوبي. ' +
+  'القطعة المقصودة: لو العميل ذكر قطعة بالاسم (شاشة، بطارية، سوكت شحن، فلاتة...) فالأسعار لهذه القطعة فقط ولا تضف أي قطعة تانية. ' +
+  'ولو سأل عن التكلفة من غير ما يحدد قطعة (زي: هيكلف كام؟ أو الموضوع ده بكام؟) فالمقصود هي القطعة اللي نصح الفني العميل بتغييرها أو إصلاحها في المحادثة، وليست أي قطعة تانية. ' +
+  'حتى لو العميل ما قالش النوع، اكتب سطرًا لكل نوع متاح فعلًا في السوق لهذه القطعة (أصلي، خلع، هاي كوبي، كوبي)، وتجاهل الأنواع غير الموجودة لها. ' +
   'اسم القطعة كلمة أو كلمتين مثل: شاشة، بطارية، فلاتة، منفذ شحن، IC الشحن. ' +
   'سطر "لحام" فقط إذا كان العطل يحتاج لحامًا على اللوحة الأم. سطر "فك" هو مصنعية الفك والتركيب. ' +
-  'الأرقام بالجنيه المصري وبالأرقام فقط، وأعلى سعر لا يزيد عن أربعة أضعاف أقل سعر. اكتب "مصدر|سوق" إذا وجدت أسعارًا فعلية في البحث، واكتب "مصدر|تقدير" إذا قدّرتها. ' +
+  'الأرقام بالجنيه المصري وبالأرقام فقط (تجاهل أي سعر بعملة تانية)، وأعلى سعر لا يزيد عن أربعة أضعاف أقل سعر. اكتب "مصدر|سوق" إذا استندت إلى أسعار فعلية، واكتب "مصدر|تقدير" إذا قدّرتها. ' +
   'إذا كان الحل إعدادًا أو سوفت وير يعمله العميل بنفسه اكتب سطرًا واحدًا فقط: ذاتي. ' +
   'إذا كان سؤال العميل عن جهاز غير الجهاز المحدد (ماركة أو موديل مختلف)، أو كان سؤالًا مبهمًا مكمّلًا لحديث سابق عن جهاز تاني (زي: دي أسعار أنهي شاشة؟ أو كام الأصلي؟)، اكتب سطرًا واحدًا فقط: غير. ' +
   'إذا كان في التشخيص أكثر من عطل فاحسب للعطل الأرجح فقط. لا تكتب إجماليًا.\n';
@@ -122,33 +125,50 @@ export async function lookupPrices(KEY, startedAt, ctx) {
     'الجهاز المحدد: ' + ctx.brand + ' ' + ctx.modelName + '\n' +
     'نوع العيب: ' + ctx.fault + '\n' +
     (ctx.desc ? 'وصف العميل: ' + ctx.desc.slice(0, 300) + '\n' : '') +
-    (ctx.lastBotText ? 'آخر تشخيص قدمه الفني: ' + ctx.lastBotText.slice(0, 900) + '\n' : '') +
-        'سؤال العميل الآن: ' + ctx.lastText.slice(0, 300) + '\n' +
-    (ctx.prevUserText ? 'سؤال العميل السابق: ' + ctx.prevUserText.slice(0, 300) + '\n' : '') + '\n';
+    (ctx.convo
+      ? 'المحادثة حتى الآن (الأحدث في الآخر):\n' + ctx.convo + '\n'
+      : (ctx.lastBotText ? 'آخر تشخيص قدمه الفني: ' + ctx.lastBotText.slice(0, 900) + '\n' : '') +
+        (ctx.prevUserText ? 'سؤال العميل السابق: ' + ctx.prevUserText.slice(0, 300) + '\n' : '')) +
+    'سؤال العميل الآن: ' + ctx.lastText.slice(0, 300) + '\n\n';
 
-  const searchPrompt =
-    'ابحث في الإنترنت الآن عن الأسعار الحالية في السوق المصرية بالجنيه المصري، لكل بند على حدة. ' +
+  // المرحلة 1: بحث حقيقي بنتيجة حرة (البحث بيشتغل أحسن لما الرد مش مقيّد بصيغة)
+  const researchPrompt =
+    'ابحث في الإنترنت الآن عن الأسعار الحالية في السوق المصرية بالجنيه المصري. ' +
     'ابحث في مواقع قطع غيار الموبايل المصرية وجوميا ونون وأمازون مصر. ' +
-    'لا تكتب سعرًا إلا إذا وجدته فعلًا في نتيجة البحث لنفس الموديل أو لنفس القطعة، ولا تخمّن في هذه الخطوة. ' +
-    'لو ما لقيتش سعر قطعة ما تكتبش سطرها.\n' +
+    'أولًا حدد من المحادثة القطعة التي يقصدها العميل بالضبط (لو سأل عن قطعة بالاسم فهي هي، ولو سأل عن التكلفة بشكل عام فهي القطعة التي نصح الفني بتغييرها أو إصلاحها). ' +
+    'ثم ابحث عن سعرها لنفس الموديل لكل نوع متاح (أصلي، خلع، هاي كوبي، كوبي)، وعن مصنعية الفك والتركيب في مصر. ' +
+    'اكتب النتائج كنقاط قصيرة بالشكل: القطعة | النوع | السعر بالجنيه | الموقع. ' +
+    'لا تكتب سعرًا إلا إذا وجدته فعلًا في نتيجة البحث لنفس الموديل أو لنفس القطعة، ولا تخمّن. ولو ما لقيتش سعرًا لنوع معين اكتب إنه غير متوفر.\n' +
+    device;
+  const convertPrompt = (found) =>
+    'حوّل نتائج البحث التالية إلى الصيغة المطلوبة فقط. لا تضف أي رقم غير موجود في النتائج. ' +
+    'اكتب "مصدر|سوق" فقط إذا كانت النتائج فيها أسعار فعلية.\n\nنتائج البحث:\n' + found.slice(0, 3500) + '\n\n' +
     device + FORMAT;
   const estimatePrompt =
-    'قدّر من خبرتك أسعار قطع الغيار وأجور الصيانة في السوق المصرية لكل بند على حدة، لأن البحث لم يعطِ نتيجة.\n' +
+    'قدّر من خبرتك أسعار قطع الغيار وأجور الصيانة في السوق المصرية لكل بند على حدة، لأن البحث لم يعطِ نتيجة. ' +
+    'اجعل التقدير قريبًا من أسعار السوق الفعلية ولا تبالغ.\n' +
     device + FORMAT + 'اكتب "مصدر|تقدير".\n';
 
   const left = () => TOTAL_BUDGET_MS - (Date.now() - startedAt);
   let labourOnly = null;
 
   for (const m of MODELS) {
-    if (left() < 4000) break;
-    const r = await callGemini(KEY, { contents: [{ role: 'user', parts: [{ text: searchPrompt }] }] }, startedAt, {
-      models: [m], timeoutMs: 20000, maxTokens: 700, search: true, temperature: 0.1
+    if (left() < 8000) break;
+    const r = await callGemini(KEY, { contents: [{ role: 'user', parts: [{ text: researchPrompt }] }] }, startedAt, {
+      models: [m], timeoutMs: 25000, maxTokens: 900, search: true, temperature: 0.1
     });
     if (!r.ok) continue;
-    const parsed = parsePrices(extractAnswer(r.json));
+    const found = extractAnswer(r.json);
+    if (!found || found.trim().length < 20) continue;
+    const g = groundingInfo(r.json);
+    if (left() < 4000) break;
+    const c = await callGemini(KEY, { contents: [{ role: 'user', parts: [{ text: convertPrompt(found) }] }] }, startedAt, {
+      models: [MODELS[0]], timeoutMs: 12000, maxTokens: 600, temperature: 0
+    });
+    if (!c.ok) continue;
+    const parsed = parsePrices(extractAnswer(c.json));
     if (!parsed) continue;
     if (parsed.other) return null; // سؤال عن جهاز تاني: ما نضيفش قسم تكلفة
-    const g = groundingInfo(r.json);
     parsed.source = parsed.source === 'سوق' && g.grounded ? 'سوق' : 'تقدير';
     parsed.sites = parsed.source === 'سوق' ? g.sites : [];
     if (parsed.parts.size || parsed.self) return parsed;
@@ -171,7 +191,7 @@ export async function lookupPrices(KEY, startedAt, ctx) {
     }
   }
 
-  // مصنعية من غير سعر قطعة = رد ناقص (زي حالة البطارية)، ما نعرضوش إلا لو فيه لحام
+  // مصنعية من غير سعر قطعة = رد ناقص، ما نعرضوش إلا لو فيه لحام
   if (labourOnly && labourOnly.solder) return labourOnly;
   return { noPrice: true };
 }
