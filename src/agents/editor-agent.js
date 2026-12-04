@@ -78,4 +78,17 @@ export function cleanAnswer(text, brand, modelName, os) {
   return fixText(out).replace(/ {2,}/g, ' ').trim();
 }
 
-export const editor = (ctx) => ok('editor', { answer: cleanAnswer(ctx.raw, ctx.brand, ctx.modelName, ctx.os) });
+// الفني ممنوع يذكر أسعار (الأسعار ليها وكيلها). أي مبلغ العميل نفسه ما كتبهوش بيتشال.
+const latinDigits = (s) => String(s || '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+const NUM = '[0-9٠-٩][0-9٠-٩.,]*';
+const MONEY = new RegExp('(?:(?:ب|بـ)?\\s*(?:حوالي|تقريبًا)\\s*|بـ\\s*)?(' + NUM + '(?:\\s*(?:-|إلى|الى|لـ|ل)\\s*' + NUM + ')?)\\s*(?:جنيهًا|جنيها|جنيهات|جنيه|ج\\.م|دولار|ريال)', 'g');
+
+export function guardPrices(text, customerText) {
+  const mine = new Set(latinDigits(customerText).replace(/,/g, '').match(/\d+/g) || []);
+  return text.replace(MONEY, (m, nums) => {
+    const found = latinDigits(nums).replace(/,/g, '').match(/\d+/g) || [];
+    return found.every((n) => mine.has(n)) ? m : ' بسعر حسب السوق';
+  }).replace(/ {2,}/g, ' ');
+}
+
+export const editor = (ctx) => ok('editor', { answer: guardPrices(cleanAnswer(ctx.raw, ctx.brand, ctx.modelName, ctx.os), ctx.customerText) });

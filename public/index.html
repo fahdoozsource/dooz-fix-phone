@@ -558,9 +558,29 @@
 
   let thinkTimer = null;
 
+  // الرسالتين الثابتتين بيظهروا فورًا في أول رد (نفس نص src/strings.js)، والتشخيص ييجي بعدهم
+  const WELCOME = 'وعليكم السلام ورحمة الله وبركاته، أهلًا بك في ورشة «دوز فيكس فون» (لتشخيص مشاكل وأعطال الهواتف).';
+  const INTRO = 'دي كل المشاكل المحتملة اللي ممكن تكون سبب العطل (من الأرجح للأقل)، تابع معايا خطوة بخطوة، وإن شاء الله مشكلتك هتتحل.';
+  let greetEl = null;
+
+  function showGreeting() {
+    if (messages.length !== 1 || (greetEl && greetEl.isConnected)) return;
+    const isFeature = /^ميزة أو إعداد/.test(info.fault || '');
+    greetEl = addMsg(isFeature ? WELCOME : WELCOME + '\n\n' + INTRO, 'bot');
+  }
+
+  // بيشيل من الرد الأول الجزء اللي ظهر خلاص
+  function withoutGreeting(answer) {
+    if (messages.length !== 1 || !greetEl || !greetEl.isConnected) return answer;
+    const shown = greetEl.textContent;
+    let rest = answer;
+    [WELCOME, INTRO].forEach(function (p) { if (shown.indexOf(p) !== -1) rest = rest.replace(p, ''); });
+    return rest.replace(/\n{3,}/g, '\n\n').trim();
+  }
+
   function showThinking() {
     const isFirst = messages.filter(function (m) { return m.role === 'user'; }).length <= 1;
-    const expected = 15;
+    const expected = isFirst ? 20 : 15;
 
     thinkingEl = document.createElement('div');
     thinkingEl.className = 'msg bot thinking';
@@ -576,7 +596,7 @@
       const left = expected - s;
       if (left > 0) {
         txt.textContent = isFirst
-          ? 'الفني بيحلل حالتك بالتفصيل... الرد متوقع خلال حوالي ' + left + ' ثانية'
+          ? 'جاري مراجعة مشكلتك... الرد متوقع خلال حوالي ' + left + ' ثانية'
           : 'الفني بيراجع ردك... الرد متوقع خلال حوالي ' + left + ' ثانية';
       } else {
         txt.textContent = 'لسه بيجهز الرد... عدّى ' + s + ' ثانية، استنى شوية';
@@ -732,6 +752,7 @@
   async function ask() {
     const mySid = sid;
     setBusy(true);
+    showGreeting();
     showThinking();
     const data = await askDiagnose({ ...info, messages, learn });
     if (mySid !== sid) return;
@@ -757,8 +778,9 @@
 
     const answer = data.answer || 'معنديش إجابة دلوقتي، جرب تاني.';
     lastBotReply = answer;
+    const shown = withoutGreeting(answer);
     messages.push({ role: 'model', text: answer });
-    addMsg(answer, 'bot');
+    if (shown) addMsg(shown, 'bot');
     showResultButtons();
     if (followups >= MAX_FOLLOWUPS) endChat();
     setBusy(false);

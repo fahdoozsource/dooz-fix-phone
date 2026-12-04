@@ -14,34 +14,8 @@ import { assembler } from './src/agents/assembler.js';
 import { handleFeedback, handleOutcome, handleTranscribe, handleTts, jsonResponse } from './src/api.js';
 import { weeklyUpdate, handleModels } from './src/weekly.js';
 import { weeklyDigest } from './src/agents/weekly-analyst.js';
-
-
-// حد الاستخدام لكل زائر (بالـ IP) في ذاكرة الـ Worker: من غير أي كتابات KV. مش دقيق 100% (بيتصفّر لما الـ Worker يتبدّل) بس بيوقف الاستهلاك الزايد.
-const RATE = {
-  diagnose: { max: 40, windowMs: 60 * 60 * 1000 },
-  voice: { max: 30, windowMs: 60 * 60 * 1000 },
-  feedback: { max: 10, windowMs: 60 * 60 * 1000 }
-};
-const hits = new Map();
-let lastSweep = 0;
-
-function rateLimited(request, bucket) {
-  const now = Date.now();
-  if (now - lastSweep > 10 * 60 * 1000) {
-    lastSweep = now;
-    for (const [k, v] of hits) if (v.reset <= now) hits.delete(k);
-    if (hits.size > 5000) hits.clear();
-  }
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-  const cfg = RATE[bucket];
-  const key = bucket + ':' + ip;
-  let h = hits.get(key);
-  if (!h || h.reset <= now) { h = { n: 0, reset: now + cfg.windowMs }; hits.set(key, h); }
-  h.n++;
-  return h.n > cfg.max;
-}
-
-const tooMany = () => jsonResponse({ error: 'استخدمت الخدمة كتير في وقت قصير. استنى شوية وجرّب تاني.', code: 'rate', retry: false }, 429);
+import { rateLimited, tooMany } from './src/agents/watchdog.js';
+import { researchPopular } from './src/agents/phone-researcher.js';
 
 const MAX_USER_MESSAGES = 6;
 const MAX_IMAGES_PER_SESSION = 5;
@@ -146,7 +120,9 @@ async function runDiagnose(data, env, ctx) {
   if (diagnosis.status !== STATUS.OK) return errOut((diagnosis.data && diagnosis.data.code) || 'unknown', lang);
 
   // لو المدقق وقع، الرد الخام يكمل بدل ما العميل ياخد خطأ
-  const edited = await runAgent('editor', editor, makeCtx({ raw: diagnosis.data.raw, brand, modelName, os }));
+  const edited = await runAgent('editor', editor, makeCtx({
+    raw: diagnosis.data.raw, brand, modelName, os, customerText: [desc, ...userMessages.map((m) => String(m.text || ''))].join(' ')
+  }));
   const priceRes = prices && prices.status === STATUS.OK ? prices.data : null;
 
   const final = await runAgent('assembler', assembler, makeCtx({
@@ -185,7 +161,7 @@ export default {
     }
     if (url.pathname === '/api/models') return handleModels(env);
     if (url.pathname === '/api/feedback') return post(() => (rateLimited(request, 'feedback') ? tooMany() : handleFeedback(request, env)));
-    if (url.pathname === '/api/outcome') return post(() => handleOutcome(request, env));
+    if (url.pathname === '/api/outcome') return post(() => (rateLimited(request, 'outcome') ? tooMany() : handleOutcome(request, env)));
     if (url.pathname === '/api/transcribe') {
       return post(async () => {
         if (rateLimited(request, 'voice')) return tooMany();
@@ -208,6 +184,9 @@ export default {
   },
   async scheduled(event, env, ctx) {
     ctx.waitUntil(runAgent('weeklyAnalyst', weeklyDigest, makeCtx({ env })));
-    ctx.waitUntil(weeklyUpdate(env));
+    // الباحث بيشتغل بعد التحديث الأسبوعي (مش معاه) عشان ما نضغطش على حصة Gemini
+    ctx.waitUntil(weeklyUpdate(env)
+      .catch((e) => console.log('[weekly]', e && e.message))
+      .then(() => runAgent('phoneResearcher', researchPopular, makeCtx({ env }))));
   }
 };
