@@ -4,6 +4,7 @@ import { getKnowledge } from './src/data/knowledge.js';
 import { getStr, DEFAULT_LANG } from './src/strings.js';
 import { loadKbEntries, buildKbText, recordShown, sanitizeLearn, planOutcome, applyDelta } from './src/kb.js';
 import { errOut } from './src/gemini.js';
+import { formatPrices } from './src/prices.js';
 import { loadProfile, researchProfile } from './src/profile.js';
 import { makeCtx, runAgent, STATUS } from './src/core/contract.js';
 import { receptionist } from './src/agents/receptionist.js';
@@ -14,7 +15,7 @@ import { assembler } from './src/agents/assembler.js';
 import { handleFeedback, handleOutcome, handleTranscribe, handleTts, jsonResponse } from './src/api.js';
 import { weeklyUpdate, handleModels } from './src/weekly.js';
 import { weeklyDigest } from './src/agents/weekly-analyst.js';
-import { rateLimited, tooMany } from './src/agents/watchdog.js';
+import { rateLimited, tooMany, dailyQuota } from './src/agents/watchdog.js';
 import { researchPopular } from './src/agents/phone-researcher.js';
 
 const MAX_USER_MESSAGES = 6;
@@ -34,7 +35,7 @@ function buildConvo(rawMessages) {
 }
 const MAX_IMAGES_PER_SESSION = 5;
 
-async function runDiagnose(data, env, ctx) {
+async function runDiagnose(data, env, ctx, ip) {
   const lang = String(data.lang || DEFAULT_LANG);
   const S = getStr(lang);
   const KEY = env.GEMINI_API_KEY;
@@ -103,6 +104,11 @@ async function runDiagnose(data, env, ctx) {
 
   const needPrices = intent.priceQuestion;
 
+  const quota = isFirstReply ? await dailyQuota(env, ip) : null;
+  if (quota && quota.blocked) {
+    return { error: 'وصلتوا للحد اليومي للتشخيصات من نفس الشبكة. جرّب تاني بعد ما العداد يخلص.', code: 'limit', retry: false, until: quota.until };
+  }
+
   // ملف الجهاز (بحث مرة واحدة لكل موديل ثم كاش) + الحالات المسجلة بالتوازي
   const profileTask = (async () => {
     const c = await loadProfile(env, brand, modelName);
@@ -131,7 +137,12 @@ async function runDiagnose(data, env, ctx) {
         }))
       : Promise.resolve(null)
   ]);
-  if (diagnosis.status !== STATUS.OK) return errOut((diagnosis.data && diagnosis.data.code) || 'unknown', lang);
+  if (diagnosis.status !== STATUS.OK) {
+    // سؤال سعر والفني وقع لكن الأسعار جت: نرد بالسعر بدل رسالة الخطأ
+    const p = !isFirstReply && prices && prices.status === STATUS.OK ? prices.data : null;
+    if (p && !p.noPrice) return { answer: formatPrices(p, S) + (ended ? '\n\n' + S.farewell : ''), ended, learn: learnOut || null };
+    return errOut((diagnosis.data && diagnosis.data.code) || 'unknown', lang);
+  }
 
   // لو المدقق وقع، الرد الخام يكمل بدل ما العميل ياخد خطأ
   const edited = await runAgent('editor', editor, makeCtx({
@@ -146,6 +157,7 @@ async function runDiagnose(data, env, ctx) {
   if (final.status !== STATUS.OK) return errOut('unknown', lang);
 
   const { answer, primary } = final.data;
+  if (quota) bg(quota.count());
   if (primary) {
     learnOut = { fp: primary.id, o: null, c: false };
     bg(recordShown(env, brand, modelName, fault, primary));
@@ -165,7 +177,7 @@ export default {
         try { data = await request.json(); } catch (_) { return jsonResponse({ error: 'بيانات غير صحيحة', code: 'bad', retry: false }, 400); }
         let out;
         try {
-          out = await runDiagnose(data, env, ctx);
+          out = await runDiagnose(data, env, ctx, request.headers.get('CF-Connecting-IP'));
         } catch (e) {
           console.log('[run] unexpected error:', e && e.message);
           out = errOut('unknown', data.lang);

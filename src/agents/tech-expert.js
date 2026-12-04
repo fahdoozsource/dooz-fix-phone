@@ -1,7 +1,7 @@
 // م. كريم، كبير الفنيين: التشخيص (بناء التعليمات والمحادثة ونداء Gemini).
 import { ok, fail } from '../core/contract.js';
 import { buildSystemPrompt } from '../prompt.js';
-import { callGemini, extractAnswer, MODELS, FAST_MODELS, MAIN_TIMEOUT_MS } from '../gemini.js';
+import { callGemini, extractAnswer, MODELS, MAIN_TIMEOUT_MS } from '../gemini.js';
 import { sanitizeBase64 } from '../api.js';
 
 const MAX_TEXT_LENGTH = 2000;
@@ -29,8 +29,12 @@ export async function techExpert(ctx) {
   // بند 9: الرد الأول بيشيل حد الكلمات، فرفعنا maxTokens والمهلة
   const opts = isFirstReply
     ? { models: MODELS, timeoutMs: MAIN_TIMEOUT_MS, maxTokens: 4500, temperature: 0.2 }
-    : { models: FAST_MODELS, timeoutMs: 20000, maxTokens: 700, temperature: 0.2 };
+    : { models: MODELS, timeoutMs: 20000, maxTokens: 700, temperature: 0.2 };
 
-  const result = await callGemini(ctx.key, body, ctx.startedAt, opts);
+  let result = await callGemini(ctx.key, body, ctx.startedAt, opts);
+  // عطل مؤقت في المتابعة: محاولة كمان لو لسه فيه وقت
+  if (!result.ok && !isFirstReply && (result.code === 'upstream' || result.code === 'network') && Date.now() - ctx.startedAt < 20000) {
+    result = await callGemini(ctx.key, body, ctx.startedAt, opts);
+  }
   return result.ok ? ok('techExpert', { raw: extractAnswer(result.json) }) : fail('techExpert', { code: result.code });
 }

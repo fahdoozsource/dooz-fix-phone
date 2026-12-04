@@ -35,7 +35,7 @@ const cleanName = (s) => String(s).replace(/[()]/g, ' ').replace(/\s+/g, ' ').tr
 
 // يقبل فقط أسطرًا بصيغ ثابتة، وأي نص زايد أو تسريب من التعليمات بيتشال
 export function parsePrices(raw) {
-  const res = { parts: new Map(), solder: null, fit: null, self: false, other: false, source: 'تقدير', sites: [] };
+  const res = { parts: new Map(), solder: null, fit: null, soft: null, self: false, other: false, source: 'تقدير', sites: [] };
   const lines = toLatinDigits(raw).replace(/[*#`]+/g, '').split('\n');
   for (const line of lines) {
     const p = line.trim().split(/\s*\|\s*/);
@@ -52,14 +52,14 @@ export function parsePrices(raw) {
       res.parts.get(name).push({ type, min, max });
       continue;
     }
-    if ((p[0] === 'لحام' || p[0] === 'فك') && p.length === 3) {
+    if ((p[0] === 'لحام' || p[0] === 'فك' || p[0] === 'سوفت') && p.length === 3) {
       const min = num(p[1]), max = num(p[2]);
       if (!okRange(min, max)) continue;
-      res[p[0] === 'لحام' ? 'solder' : 'fit'] = { min, max };
+      res[p[0] === 'لحام' ? 'solder' : p[0] === 'فك' ? 'fit' : 'soft'] = { min, max };
     }
   }
   if (res.other) return { other: true };
-  const hasAny = res.parts.size || res.solder || res.fit || res.self;
+  const hasAny = res.parts.size || res.solder || res.fit || res.soft || res.self;
   return hasAny ? res : null;
 }
 
@@ -68,10 +68,10 @@ const range = (S, a, b) => (a === b ? a + ' ' + S.currency : a + ' ' + S.to + ' 
 export function formatPrices(r, S) {
   const note = S.priceNoSource || NO_SOURCE_NOTE;
   if (r.noPrice) return S.priceFail;
-  if (r.self && !r.parts.size && !r.solder && !r.fit) return S.selfFix;
+  if (r.self && !r.parts.size && !r.solder && !r.fit && !r.soft) return S.selfFix;
   const lines = [];
   if (r.source !== 'سوق') { lines.push(note); lines.push(''); }
-  lines.push(S.priceTitle);
+  lines.push(r.source === 'سوق' ? S.priceTitle : S.priceRoughTitle);
   let lo = 0, hi = 0, items = 0;
   if (r.parts.size) {
     lines.push(S.partsLabel);
@@ -84,8 +84,9 @@ export function formatPrices(r, S) {
   }
   if (r.solder) { lines.push(S.solderLabel + ' ' + range(S, r.solder.min, r.solder.max)); lo += r.solder.min; hi += r.solder.max; items++; }
   if (r.fit) { lines.push(S.fitLabel + ' ' + range(S, r.fit.min, r.fit.max)); lo += r.fit.min; hi += r.fit.max; items++; }
+  if (r.soft) { lines.push(S.softLabel + ' ' + range(S, r.soft.min, r.soft.max)); lo += r.soft.min; hi += r.soft.max; items++; }
   lines.push(S.totalLabel + ' ' + range(S, lo, hi));
-  lines.push(r.source === 'سوق' ? S.priceMarket : S.priceApprox);
+  if (r.source === 'سوق') lines.push(S.priceMarket);
   if (r.source === 'سوق' && r.sites && r.sites.length) lines.push('المصدر: ' + r.sites.join('، '));
   return lines.join('\n');
 }
@@ -108,6 +109,7 @@ const FORMAT =
   'قطعة|اسم القطعة|النوع|أقل سعر|أعلى سعر\n' +
   'لحام|أقل سعر|أعلى سعر\n' +
   'فك|أقل سعر|أعلى سعر\n' +
+  'سوفت|أقل سعر|أعلى سعر\n' +
   'مصدر|سوق\n' +
   'القواعد: سطر "قطعة" لكل قطعة ولكل نوع متاح منها، والنوع واحد من أربعة فقط: أصلي أو خلع أو هاي كوبي أو كوبي. ' +
   'القطعة المقصودة: لو العميل ذكر قطعة بالاسم (شاشة، بطارية، سوكت شحن، فلاتة...) فالأسعار لهذه القطعة فقط ولا تضف أي قطعة تانية. ' +
@@ -116,7 +118,9 @@ const FORMAT =
   'اسم القطعة كلمة أو كلمتين مثل: شاشة، بطارية، فلاتة، منفذ شحن، IC الشحن. ' +
   'سطر "لحام" فقط إذا كان العطل يحتاج لحامًا على اللوحة الأم. سطر "فك" هو مصنعية الفك والتركيب. ' +
   'الأرقام بالجنيه المصري وبالأرقام فقط (تجاهل أي سعر بعملة تانية)، وأعلى سعر لا يزيد عن أربعة أضعاف أقل سعر. اكتب "مصدر|سوق" إذا استندت إلى أسعار فعلية، واكتب "مصدر|تقدير" إذا قدّرتها. ' +
-  'إذا كان الحل إعدادًا أو سوفت وير يعمله العميل بنفسه اكتب سطرًا واحدًا فقط: ذاتي. ' +
+  'سطر "سوفت" هو مصنعية السوفت وير عند الفني (تفليش أو إعادة تثبيت النظام على الكمبيوتر)، واكتبه لوحده من غير سطر "قطعة" ولا "فك" لو العطل سوفت وير بس. ' +
+  'إذا كان الفني في المحادثة نصح العميل يروح لفني لعمل السوفت وير فهو ليس مجانيًا: اكتب سطر "سوفت" ولا تكتب ذاتي. ' +
+  'اكتب سطرًا واحدًا فقط: ذاتي، إذا كان الحل إعدادًا أو خطوة يعملها العميل بنفسه في البيت ولم يُنصح بالذهاب لفني. ' +
   'إذا كان سؤال العميل عن جهاز غير الجهاز المحدد (ماركة أو موديل مختلف)، أو كان سؤالًا مبهمًا مكمّلًا لحديث سابق عن جهاز تاني (زي: دي أسعار أنهي شاشة؟ أو كام الأصلي؟)، اكتب سطرًا واحدًا فقط: غير. ' +
   'إذا كان في التشخيص أكثر من عطل فاحسب للعطل الأرجح فقط. لا تكتب إجماليًا.\n';
 
@@ -146,16 +150,19 @@ export async function lookupPrices(KEY, startedAt, ctx) {
     device + FORMAT;
   const estimatePrompt =
     'قدّر من خبرتك أسعار قطع الغيار وأجور الصيانة في السوق المصرية لكل بند على حدة، لأن البحث لم يعطِ نتيجة. ' +
-    'اجعل التقدير قريبًا من أسعار السوق الفعلية ولا تبالغ.\n' +
+    'اجعل التقدير قريبًا من أسعار السوق الفعلية ولا تبالغ. ' +
+    'مراجع تقريبية بالجنيه للمصنعية، عدّلها حسب الجهاز: سوفت وير أندرويد عادي من 100 إلى 200، والآيفون أعلى؛ ' +
+    'لحام بسيط على البوردة من 500 إلى 1000؛ لحام دقيق (دوائر الباور أو الشبكة أو الإضاءة) من 1000 إلى 2000؛ شغل المعالج أو الذاكرة من 1800 إلى 3000.\n' +
     device + FORMAT + 'اكتب "مصدر|تقدير".\n';
 
-  const left = () => TOTAL_BUDGET_MS - (Date.now() - startedAt);
+  // الصفحة بتستنى 60 ثانية بس، فالأسعار لازم تخلص قبلها
+  const left = () => Math.min(TOTAL_BUDGET_MS, 52000) - (Date.now() - startedAt);
   let labourOnly = null;
 
   for (const m of MODELS) {
     if (left() < 8000) break;
     const r = await callGemini(KEY, { contents: [{ role: 'user', parts: [{ text: researchPrompt }] }] }, startedAt, {
-      models: [m], timeoutMs: 25000, maxTokens: 900, search: true, temperature: 0.1
+      models: [m], timeoutMs: Math.min(22000, left() - 6000), maxTokens: 900, search: true, temperature: 0.1
     });
     if (!r.ok) continue;
     const found = extractAnswer(r.json);
@@ -163,7 +170,7 @@ export async function lookupPrices(KEY, startedAt, ctx) {
     const g = groundingInfo(r.json);
     if (left() < 4000) break;
     const c = await callGemini(KEY, { contents: [{ role: 'user', parts: [{ text: convertPrompt(found) }] }] }, startedAt, {
-      models: [MODELS[0]], timeoutMs: 12000, maxTokens: 600, temperature: 0
+      models: [MODELS[0]], timeoutMs: Math.min(10000, left()), maxTokens: 600, temperature: 0
     });
     if (!c.ok) continue;
     const parsed = parsePrices(extractAnswer(c.json));
@@ -171,13 +178,13 @@ export async function lookupPrices(KEY, startedAt, ctx) {
     if (parsed.other) return null; // سؤال عن جهاز تاني: ما نضيفش قسم تكلفة
     parsed.source = parsed.source === 'سوق' && g.grounded ? 'سوق' : 'تقدير';
     parsed.sites = parsed.source === 'سوق' ? g.sites : [];
-    if (parsed.parts.size || parsed.self) return parsed;
+    if (parsed.parts.size || parsed.self || parsed.soft) return parsed;
     if (!labourOnly) labourOnly = parsed;
   }
 
   if (left() >= 4000) {
     const r = await callGemini(KEY, { contents: [{ role: 'user', parts: [{ text: estimatePrompt }] }] }, startedAt, {
-      models: MODELS, timeoutMs: 15000, maxTokens: 600, temperature: 0.1
+      models: MODELS, timeoutMs: Math.min(12000, left()), maxTokens: 600, temperature: 0.1
     });
     if (r.ok) {
       const parsed = parsePrices(extractAnswer(r.json));
@@ -185,7 +192,7 @@ export async function lookupPrices(KEY, startedAt, ctx) {
       if (parsed) {
         parsed.source = 'تقدير';
         parsed.sites = [];
-        if (parsed.parts.size || parsed.self) return parsed;
+        if (parsed.parts.size || parsed.self || parsed.soft) return parsed;
         if (!labourOnly) labourOnly = parsed;
       }
     }

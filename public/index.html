@@ -253,6 +253,9 @@ body.chatting .site-foot { display: none; }
 #tools button { padding: 9px 18px; }
 .chat-top .share-chat { grid-column: 1 / -1; order: 5; }
 .share-inline { width: auto; margin: 10px 0 0; padding: 9px 18px; font-size: 14px; color: #06101f; background: linear-gradient(90deg, var(--cyan), var(--violet)); }
+.voice-wait, .voice-field { display: flex; align-items: center; gap: 10px; }
+.voice-field { margin-top: 6px; font-size: 13.5px; color: var(--cyan); }
+.voice-wait .dots i { background: #06101f; }
 .usage-hint { text-align: center; margin: 10px 0 0; font-size: 13px; color: var(--muted); line-height: 1.7; }
 </style>
 </head>
@@ -410,6 +413,10 @@ body.chatting .site-foot { display: none; }
       <button id="svSend" type="button">إرسال</button>
       <button id="svSkip" class="cancel" type="button">تخطي</button>
     </div>
+    <div class="row" id="svShareRow" style="display:none">
+      <button id="svShare" class="js-share" type="button">🔗 ابعت الموقع لصاحبك</button>
+      <button id="svClose" class="cancel" type="button">إغلاق</button>
+    </div>
   </div>
 </div>
 
@@ -489,10 +496,18 @@ body.chatting .site-foot { display: none; }
   /* ===== العيوب على خطوتين: الفئة أولًا ثم العيب ===== */
   faultCatEl.add(new Option('اختار فئة العيب...', ''));
   Object.keys(FAULT_CATEGORIES).forEach(c => faultCatEl.add(new Option(c, c)));
-  faultCatEl.addEventListener('change', () => {
+  function fillFaults() {
+    const keep = faultEl.value;
     faultEl.innerHTML = '';
     faultEl.add(new Option('اختار العيب...', ''));
-    (FAULT_CATEGORIES[faultCatEl.value] || []).forEach(f => faultEl.add(new Option(f, f)));
+    const list = (FAULT_CATEGORIES[faultCatEl.value] || []).slice();
+    if (faultCatEl.value === 'الكاميرا' && (POPUP_PHONES[brandEl.value] || []).indexOf(modelEl.value) !== -1) list.push(POPUP_FAULT);
+    list.forEach(f => faultEl.add(new Option(f, f)));
+    if (list.indexOf(keep) !== -1) faultEl.value = keep;
+  }
+  faultCatEl.addEventListener('change', () => {
+    faultEl.value = '';
+    fillFaults();
     faultWrap.style.display = faultCatEl.value ? 'block' : 'none';
     setupMsg.textContent = '';
   });
@@ -526,6 +541,7 @@ body.chatting .site-foot { display: none; }
     (PHONES[brandEl.value] || []).forEach(m => modelEl.add(new Option(m, m)));
     modelEl.add(new Option('مش لاقي موديل جهازك', MISSING_LABEL));
     updateCard();
+    if (faultCatEl.value) fillFaults();
   }
 
   function isMissingSelected() {
@@ -539,6 +555,7 @@ body.chatting .site-foot { display: none; }
   });
   modelEl.addEventListener('change', () => {
     updateCard();
+    if (faultCatEl.value) fillFaults();
     if (modelEl.value === MISSING_LABEL) document.getElementById('missingBtn').click();
   });
   loadModels();
@@ -579,7 +596,7 @@ body.chatting .site-foot { display: none; }
   let thinkTimer = null;
 
   // الرسالتين الثابتتين بيظهروا فورًا في أول رد (نفس نص src/strings.js)، والتشخيص ييجي بعدهم
-  const WELCOME = 'وعليكم السلام ورحمة الله وبركاته، أهلًا بك في ورشة «دوز فيكس فون» (لتشخيص مشاكل وأعطال الهواتف).';
+  const WELCOME = 'وعليكم السلام ورحمة الله وبركاته، أهلًا بك في ورشة «دوز فيكس فون»\n(لتشخيص مشاكل وأعطال الهواتف).';
   const INTRO = 'دي كل المشاكل المحتملة اللي ممكن تكون سبب العطل، تابع معايا خطوة بخطوة، وإن شاء الله مشكلتك هتتحل.';
   let greetEl = null;
 
@@ -673,12 +690,7 @@ body.chatting .site-foot { display: none; }
     setupMsg.textContent = '';
     window.scrollTo(0, 0);
   }
-  document.getElementById('backBtn').addEventListener('click', () => {
-    const live = lsGet(ACTIVE_KEY);
-    if (live && followups < MAX_FOLLOWUPS &&
-        !confirm('لو رجعت دلوقتي هتبدأ تشخيص جديد، وده هيتحسب من التشخيصات الأربعة. تكمل؟')) return;
-    resetToSetup();
-  });
+  document.getElementById('backBtn').addEventListener('click', resetToSetup);
   document.getElementById('suggestBtn2').addEventListener('click', () => document.getElementById('suggestBtn').click());
 
   function shrinkImage(file) {
@@ -740,6 +752,7 @@ body.chatting .site-foot { display: none; }
       let j = null;
       try { j = await res.json(); } catch (_) { j = null; }
       if (!j) return { error: 'السيرفر رد بشكل غير متوقع.', code: 'bad-response-' + res.status, retry: true };
+      if (j.code === 'limit' && j.until) { lsSet(BLOCK_KEY, j.until); updateUsageHint(); }
       if (j.error) return { error: j.error, code: j.code || ('http-' + res.status), retry: j.retry !== false };
       return { answer: j.answer, ended: j.ended, learn: j.learn };
     } catch (e) {
@@ -822,7 +835,7 @@ body.chatting .site-foot { display: none; }
       setupMsg.textContent = 'اكتب المشكلة في خانة الشرح الأول.';
       return;
     }
-    if (diagnosesLeft() <= 0) { setupMsg.textContent = limitMessage(); updateUsageHint(); return; }
+    if (diagnosesLeft() <= 0) { updateUsageHint(); document.getElementById('usageHint').scrollIntoView({ block: 'center' }); return; }
     info = {
       brand: brandEl.value,
       model: modelEl.value,
@@ -893,6 +906,9 @@ body.chatting .site-foot { display: none; }
   let recTarget = null;   // null = الشات (يتبعت للوكيل) | عنصر textarea = يتكتب جواه
   let recBtn = micBtn;
   let recCancel = false;
+  let voiceBusy = false;      // الصوت بيتحوّل لنص دلوقتي
+  let afterVoice = null;      // زرار العميل داس عليه وهو لسه بيسجل: يتنفذ بعد ما الكلام يتكتب
+  let compactOk = true;       // رفع التسجيل المضغوط (أصغر بكتير)، ولو اترفض نرجع لـ WAV
 
   function fmtTime(ms) {
     const s = Math.floor(ms / 1000);
@@ -904,6 +920,7 @@ body.chatting .site-foot { display: none; }
   }
 
   function cancelRec() {
+    afterVoice = null;
     if (rec && rec.state === 'recording') { recCancel = true; rec.stop(); }
   }
 
@@ -920,7 +937,7 @@ body.chatting .site-foot { display: none; }
       return;
     }
     recChunks = [];
-    rec = new MediaRecorder(recStream);
+    try { rec = new MediaRecorder(recStream, { audioBitsPerSecond: 24000 }); } catch (_) { rec = new MediaRecorder(recStream); }
     rec.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
     rec.onstop = onRecStop;
     rec.start();
@@ -985,6 +1002,48 @@ body.chatting .site-foot { display: none; }
     setTimeout(() => { btn.textContent = '🎤'; }, 1500);
   }
 
+  const blobToBase64 = (blob) => new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(',')[1] || '');
+    r.onerror = rej;
+    r.readAsDataURL(blob);
+  });
+
+  async function postAudio(audio, mimeType) {
+    const res = await fetch('/api/transcribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ audio, mimeType })
+    });
+    return res.json();
+  }
+
+  async function transcribe(blob) {
+    if (compactOk && /^audio\/(webm|ogg|mp4)/.test(blob.type)) {
+      try {
+        const j = await postAudio(await blobToBase64(blob), blob.type);
+        if (j.text || j.code === 'empty' || j.code === 'rate' || j.code === 'busy') return j;
+      } catch (_) {}
+      compactOk = false;
+    }
+    return postAudio(await blobToWavBase64(blob), 'audio/wav');
+  }
+
+  // رسالة متحركة تطمّن العميل إن كلامه بيتكتب
+  function writingNotice(host, cls) {
+    const d = document.createElement('div');
+    d.className = cls;
+    d.setAttribute('role', 'status');
+    d.innerHTML = '<div class="dots"><i></i><i></i><i></i></div><span></span>';
+    const steps = ['سمعناك 👂 بنكتب كلامك...', 'كلامك بيتكتب دلوقتي ✍️', 'لحظات والكلام يظهر قدامك...'];
+    let i = 0;
+    d.querySelector('span').textContent = steps[0];
+    const t = setInterval(() => { i = Math.min(i + 1, steps.length - 1); d.querySelector('span').textContent = steps[i]; }, 2500);
+    host.appendChild(d);
+    if (cls.indexOf('msg') === 0) logEl.scrollTop = logEl.scrollHeight;
+    return () => { clearInterval(t); d.remove(); };
+  }
+
   async function onRecStop() {
     clearInterval(recTimer); recTimer = null;
     const btn = recBtn, target = recTarget, chat = !target, mySid = sid;
@@ -995,47 +1054,61 @@ body.chatting .site-foot { display: none; }
     const blob = new Blob(recChunks, { type: (rec && rec.mimeType) || 'audio/webm' });
     rec = null;
     if (recCancel) { recCancel = false; return; }
+    const next = afterVoice; afterVoice = null;
     if (dur < 700 || blob.size < 1000) {
       if (chat) addMsg('التسجيل قصير أوي، جرّب تاني.', 'bot', null, true);
       else flashMic(btn);
       return;
     }
-    let wait = null;
-    if (chat) { setBusy(true); wait = addMsg('بحوّل صوتك لنص...', 'bot'); }
-    else { btn.disabled = true; btn.textContent = '…'; }
+    voiceBusy = true;
+    let stopNotice;
+    if (chat) { setBusy(true); stopNotice = writingNotice(logEl, 'msg me voice-wait'); }
+    else { btn.disabled = true; btn.textContent = '…'; stopNotice = writingNotice(btn.parentNode, 'voice-field'); }
     const done = () => {
-      if (wait) wait.remove();
+      voiceBusy = false;
+      stopNotice();
       if (chat) setBusy(false); else { btn.disabled = false; btn.textContent = '🎤'; }
     };
     try {
-      const audio = await blobToWavBase64(blob);
-      const res = await fetch('/api/transcribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ audio, mimeType: 'audio/wav' })
-      });
-      const j = await res.json();
-      if (mySid !== sid) return;
+      const j = await transcribe(blob);
       done();
+      if (mySid !== sid) return;
       if (j.error || !j.text) {
         if (chat) addMsg((j && j.error) || 'معرفتش أحوّل الصوت لنص، جرّب تاني.', 'bot', null, true);
         else flashMic(btn);
         return;
       }
       if (chat) {
-        submitUser(j.text, null, true);
+        const typed = textEl.value.trim();
+        if (submitUser(typed ? typed + ' ' + j.text : j.text, null, true) && typed) textEl.value = '';
       } else {
         // بند 21: النص يتكتب جوه نفس الحقل بدل ما يتبعت للوكيل
         target.value = (target.value.trim() ? target.value.trim() + ' ' : '') + j.text;
-        target.focus();
+        const later = next || afterVoice; afterVoice = null;
+        if (later) later.click(); else target.focus();
       }
     } catch (e) {
-      if (mySid !== sid) return;
       done();
+      if (mySid !== sid) return;
       if (chat) addMsg('معرفتش أحوّل الصوت لنص، جرّب تاني أو اكتب رسالتك.', 'bot', null, true);
       else flashMic(btn);
     }
   }
+
+  // لو داس «ابدأ» أو «إرسال» وهو لسه بيسجّل: ننهي التسجيل ونستنى الكلام يتكتب وبعدين ننفّذ
+  const VOICE_SENDERS = { start: 'desc', svSend: 'svMsg', muSend: 'muMsg', msSend: 'msMsg', mmSend: 'mmMsg', send: null };
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('button');
+    if (!b || !(b.id in VOICE_SENDERS)) return;
+    const field = VOICE_SENDERS[b.id];
+    const mine = field ? recTarget && recTarget.id === field : !recTarget;
+    const recording = rec && rec.state === 'recording';
+    if (!mine || !(recording || voiceBusy)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (field) afterVoice = b;
+    if (recording) stopRec();
+  }, true);
 
   micBtn.addEventListener('click', () => {
     if (rec && rec.state === 'recording') { if (recBtn === micBtn) stopRec(); return; }
@@ -1170,20 +1243,31 @@ body.chatting .site-foot { display: none; }
     sendOutcome('solved', text || '');
     solvedBtn.textContent = 'الحمد لله ✓';
     solvedBtn.disabled = true;
-    offerShare();
   }
-  // تخطي أو قفل النافذة من غير كتابة = اتحلت من غير تفاصيل
-  const sv = bindModal(solvedBtn, 'modalSolved', 'svSkip', () => {
+  // بعد ما يخلص (إرسال أو تخطي) نفس النافذة بتعرض زرار المشاركة
+  const svBack = document.getElementById('modalSolved');
+  let svDone = false;
+  function svStep(done) {
+    svDone = done;
+    const box = svBack.querySelector('.modal');
+    box.querySelector('.sub').textContent = done ? 'لو الموقع فادك، ابعته لصاحبك اللي ممكن يحتاجه.' : 'قولّنا إيه اللي حلها؟';
+    document.getElementById('svMsg').closest('.field-wrap').style.display = done ? 'none' : '';
+    document.getElementById('svSend').parentNode.style.display = done ? 'none' : '';
+    document.getElementById('svShareRow').style.display = done ? 'flex' : 'none';
     document.getElementById('svStatus').textContent = '';
-  }, () => markSolved(''));
-  document.getElementById('svSend').addEventListener('click', () => {
-    const t = document.getElementById('svMsg').value.trim();
-    const st = document.getElementById('svStatus');
-    markSolved(t);
-    st.className = 'status ok';
-    st.textContent = 'تم الإرسال، شكرًا ليك.';
-    setTimeout(() => { sv.close(); st.textContent = ''; document.getElementById('svMsg').value = ''; }, 900);
-  });
+  }
+  function svFinish(text) {
+    cancelRec();
+    markSolved(text);
+    document.getElementById('svMsg').value = '';
+    svStep(true);
+  }
+  const svCloseModal = () => svBack.classList.remove('open');
+  solvedBtn.addEventListener('click', () => { svStep(false); svBack.classList.add('open'); });
+  document.getElementById('svSkip').addEventListener('click', () => svFinish(''));
+  document.getElementById('svSend').addEventListener('click', () => svFinish(document.getElementById('svMsg').value.trim()));
+  document.getElementById('svClose').addEventListener('click', svCloseModal);
+  svBack.addEventListener('click', (e) => { if (e.target !== svBack) return; if (svDone) svCloseModal(); else svFinish(''); });
 
   function buildConversation() {
     return messages
@@ -1220,19 +1304,28 @@ body.chatting .site-foot { display: none; }
     const a = lsGet(USAGE_KEY), now = Date.now();
     return (Array.isArray(a) ? a : []).filter(t => typeof t === 'number' && now - t < DAY_MS);
   }
-  function diagnosesLeft() { return Math.max(0, MAX_DIAG - recentStarts().length); }
+  const BLOCK_KEY = 'dfp_block_v1';   // حد السيرفر (بالـ IP)
+  function serverBlock() { const t = lsGet(BLOCK_KEY); return typeof t === 'number' && t > Date.now() ? t : 0; }
+  function diagnosesLeft() { return serverBlock() ? 0 : Math.max(0, MAX_DIAG - recentStarts().length); }
+  function nextAt() {
+    const a = recentStarts().sort((x, y) => x - y);
+    return Math.max(serverBlock(), a.length >= MAX_DIAG ? a[a.length - MAX_DIAG] + DAY_MS : 0);
+  }
+  function countdown() {
+    const s = Math.max(0, Math.ceil((nextAt() - Date.now()) / 1000));
+    const two = (n) => String(n).padStart(2, '0');
+    return two(Math.floor(s / 3600)) + ':' + two(Math.floor(s / 60) % 60) + ':' + two(s % 60);
+  }
   function recordStart() { const a = recentStarts(); a.push(Date.now()); lsSet(USAGE_KEY, a); }
   function limitMessage() {
-    const a = recentStarts().sort((x, y) => x - y);
-    const wait = a.length ? a[0] + DAY_MS - Date.now() : 0;
-    const when = wait >= 3600000 ? 'بعد حوالي ' + Math.ceil(wait / 3600000) + ' ساعة' : 'بعد حوالي ' + Math.max(1, Math.ceil(wait / 60000)) + ' دقيقة';
-    return 'استخدمت التشخيصات الأربعة المتاحة ليك خلال آخر 24 ساعة. تقدر تبدأ تشخيص جديد ' + when + '.';
+    return 'خلصت التشخيصات المتاحة ليك خلال آخر 24 ساعة. تشخيص جديد بعد ' + countdown();
   }
   function updateUsageHint() {
     const el = document.getElementById('usageHint');
     if (!el) return;
     const n = diagnosesLeft();
     if (n <= 0) { el.textContent = limitMessage(); return; }
+    if (setupMsg.textContent.indexOf('خلصت التشخيصات') === 0) setupMsg.textContent = '';
     if (n >= MAX_DIAG) { el.textContent = ''; return; }
     el.textContent = 'باقي لك ' + (n === 1 ? 'تشخيص واحد' : n === 2 ? 'تشخيصين' : n + ' تشخيصات') + ' (بتتجدد كل 24 ساعة)';
   }
@@ -1285,18 +1378,8 @@ body.chatting .site-foot { display: none; }
     setTimeout(function () { btn.textContent = orig; }, 2500);
   }
   document.querySelectorAll('.js-share').forEach(b => b.addEventListener('click', () => shareSite(b)));
-  function offerShare() {
-    const d = addMsg('الحمد لله إن المشكلة اتحلت. لو الموقع فادك، ابعته لصاحبك اللي ممكن يحتاجه.', 'bot');
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'share-inline';
-    b.textContent = '🔗 ابعت الموقع لصاحبك';
-    b.addEventListener('click', () => shareSite(b));
-    d.appendChild(b);
-    logEl.scrollTop = logEl.scrollHeight;
-  }
-
   updateUsageHint();
+  setInterval(updateUsageHint, 1000);
   restoreActive();
 </script>
   <script src="dyn-models.js?v=3"></script>

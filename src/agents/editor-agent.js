@@ -43,7 +43,8 @@ export function fixText(text) {
   out = out
     .replace(/ا\u064B/g, '\u064Bا') // التنوين على الحرف اللي قبل الألف: غالبًا
     .replace(new RegExp('([' + AR + '])\\1{2,}', 'g'), '$1')
-    .replace(DUP_WORD, '$1$2');
+    .replace(DUP_WORD, '$1$2')
+    .replace(/([تيا])در\u0651?س(?=\u0651?\s+(?:مطول|ضغط|على زر|علي زر|على الزر|زر))/g, '$1دوس');
   return out;
 }
 
