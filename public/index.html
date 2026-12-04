@@ -106,9 +106,9 @@
     display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 16px; padding: 14px;
     background: rgba(8,12,30,.6); border: 1px solid var(--line); border-radius: 16px;
   }
-  #adBannerEnd { margin-top: 14px; min-height: 66px; max-width: 100%; overflow: hidden; text-align: center; }
-  #adBannerEnd small { display: block; font-size: 11px; opacity: .6; color: var(--muted); margin-bottom: 2px; }
-  #adBannerEnd .ad-slot { width: 320px; height: 50px; max-width: 100%; margin: 0 auto; }
+  #adBannerChat { margin-top: 14px; min-height: 66px; max-width: 100%; overflow: hidden; text-align: center; }
+  #adBannerChat small { display: block; font-size: 11px; opacity: .6; color: var(--muted); margin-bottom: 2px; }
+  #adBannerChat .ad-slot { width: 320px; height: 50px; max-width: 100%; margin: 0 auto; }
   #adBanner { flex: 0 0 100%; min-height: 66px; max-width: 100%; overflow: hidden; text-align: center; }
   #adBanner small { display: block; font-size: 11px; opacity: .6; color: var(--muted); margin-bottom: 2px; }
   #adBanner .ad-slot { width: 320px; height: 50px; max-width: 100%; margin: 0 auto; }
@@ -356,8 +356,8 @@ body.chatting .site-foot { display: none; }
       <h3>خلصت المحادثة</h3>
       <p>لو لسه محتاج مساعدة، ابدأ مشكلة جديدة.</p>
       <button id="restart" type="button">ابدأ من جديد</button>
-      <div id="adBannerEnd"><small>إعلان</small><div class="ad-slot" id="adBannerEndSlot"></div></div>
     </div>
+    <div id="adBannerChat"><small>إعلان</small><div class="ad-slot" id="adBannerChatSlot"></div></div>
     <input id="file" type="file" accept="image/*" style="display:none">
   </div>
 </div>
@@ -706,7 +706,7 @@ body.chatting .site-foot { display: none; }
   function loadAdsOnce() {
     setTimeout(() => {
       window.dfpLoadAd(AD_POP);
-      loadBanner('adBannerEndSlot');
+      window.dfpReshowSocial();
     }, 2500);
   }
 
@@ -721,6 +721,14 @@ body.chatting .site-foot { display: none; }
     s.src = 'https://bauval.org/22/196795a9edf59a24f5c621680fe85446';
     slot.appendChild(s);
   }
+  window.dfpLoadBanner = loadBanner;
+  /* لما المحادثة تخلص: نعيد إظهار الـSocial Bar من فوق (لو الشبكة سمحت) */
+  window.dfpReshowSocial = function () {
+    const s = document.createElement('script');
+    s.async = true; s.setAttribute('data-cfasync', 'false');
+    s.src = 'https://bauval.org/14/83af3d5007816fb53d952ad148589086';
+    document.body.appendChild(s);
+  };
   window.addEventListener('load', () => {
     setTimeout(() => window.dfpLoadAd('https://bauval.org/14/83af3d5007816fb53d952ad148589086'), 600);
     setTimeout(() => loadBanner('adBannerSlot'), 1200);
@@ -910,6 +918,7 @@ body.chatting .site-foot { display: none; }
     document.getElementById('chat').style.display = 'flex';
     document.body.classList.add('chatting');
     window.dfpLoadAd('https://bauval.org/14/83af3d5007816fb53d952ad148589086');
+    setTimeout(() => window.dfpLoadBanner('adBannerChatSlot'), 1500);
     const first = 'السلام عليكم، معايا ' + info.brand + ' ' + info.model + '، والمشكلة: ' + faultEl.value + (info.desc ? '. ' + info.desc : '');
     messages.push({ role: 'user', text: first });
     recordStart(); saveActive();
@@ -1418,6 +1427,7 @@ body.chatting .site-foot { display: none; }
     document.getElementById('chat').style.display = 'flex';
     document.body.classList.add('chatting');
     window.dfpLoadAd('https://bauval.org/14/83af3d5007816fb53d952ad148589086');
+    setTimeout(() => window.dfpLoadBanner('adBannerChatSlot'), 1500);
     a.messages.forEach(m => addMsg((m.img ? '📷 ' : '') + String(m.text || ''), m.role === 'user' ? 'me' : 'bot'));
     const lastModel = messages.filter(m => m.role === 'model').pop();
     if (lastModel) { lastBotReply = lastModel.text; showResultButtons(); }
