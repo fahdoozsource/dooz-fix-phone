@@ -100,11 +100,9 @@ export async function recordShown(env, brand, model, fault, primary) {
     try {
       const rec = (await kbGet(env, keys[i])) || { b: brand, m: i === 0 ? model : '', f: fault, e: [] };
       let e = rec.e.find((x) => x.id === primary.id);
-      if (!e) {
-        e = { id: primary.id, s: primary.s, n: 0, ok: 0, bad: 0, c: 0 };
-        rec.e.push(e);
-      }
-      e.n = (e.n || 0) + 1;
+      if (e) continue; // موجود بالفعل: ما نكتبش تاني (حد الكتابات في الخطة المجانية)
+      e = { id: primary.id, s: primary.s, n: 1, ok: 0, bad: 0, c: 0 };
+      rec.e.push(e);
       if (rec.e.length > 8) {
         rec.e.sort((a, b) => kbScore(b) - kbScore(a) || (b.n || 0) - (a.n || 0));
         rec.e.length = 8;

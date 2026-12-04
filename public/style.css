@@ -206,3 +206,8 @@ body.chatting .head .tagline, body.chatting .head p { display: none; }
   .bg-art { opacity: .2; }
   html { scroll-behavior: auto; } #log { scroll-behavior: auto; }
 }
+
+.site-foot { max-width: 760px; margin: 14px auto 28px; padding: 0 16px; text-align: center; font-size: 13px; color: var(--muted); }
+.site-foot a { color: var(--cyan); text-decoration: none; }
+.site-foot a:hover { text-decoration: underline; }
+.site-foot .share-btn { display: inline-block; width: auto; margin: 0 0 12px; padding: 9px 18px; font-size: 13px; background: transparent; border: 1px solid var(--line); color: var(--text); border-radius: 999px; }
