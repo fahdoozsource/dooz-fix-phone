@@ -38,7 +38,7 @@ const MAX_IMAGES_PER_SESSION = 5;
 // مفتاح صاحب الموقع (سر OWNER_KEY في Cloudflare): بيعدّي حدود التشخيصات والرسائل والصور
 function ownerKeyMatches(key, env) {
   const k = String(key || '').trim();
-  const s = String(env.OWNER_KEY || '').trim();
+  const s = String(env.OWNER_KEY || env.OWNERCUSTOM_KEY || '').trim();
   if (!s || k.length !== s.length) return false;
   let d = 0;
   for (let i = 0; i < s.length; i++) d |= k.charCodeAt(i) ^ s.charCodeAt(i);
@@ -185,7 +185,7 @@ export default {
 
     // فحص مفتاح صاحب الموقع: /api/owner-check?k=المفتاح  (بيرجّع هل السر متضاف وهل المفتاح مطابق)
     if (url.pathname === '/api/owner-check') {
-      return jsonResponse({ configured: !!String(env.OWNER_KEY || '').trim(), match: ownerKeyMatches(url.searchParams.get('k'), env) });
+      return jsonResponse({ configured: !!String(env.OWNER_KEY || env.OWNERCUSTOM_KEY || '').trim(), match: ownerKeyMatches(url.searchParams.get('k'), env) });
     }
 
     if (url.pathname === '/api/diagnose') {
