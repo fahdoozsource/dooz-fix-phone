@@ -169,6 +169,8 @@
     background: rgba(120,150,255,.12); color: var(--text);
     border: 1px dashed var(--line); margin-top: 12px;
   }
+  .ad-card { display: block; margin: 14px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; text-align: center; color: var(--muted); text-decoration: none; font-size: 13px; line-height: 1.7; min-height: 44px; box-sizing: border-box; }
+  .ad-card small { display: block; font-size: 11px; opacity: .7; }
   .link-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
   .link-row button { flex: 1; min-width: 140px; margin-top: 0; padding: 10px; font-size: 14px; }
 
@@ -313,6 +315,7 @@ body.chatting .site-foot { display: none; }
       <button id="suggestBtn" class="ghost-btn" type="button">اقتراح لتطوير الموقع</button>
       <button class="ghost-btn js-share" type="button">🔗 شارك الموقع</button>
     </div>
+    <a class="ad-card" href="https://araplhn.org/4/fa73f531bd06a6a5f2406d5f6161e64b" target="_blank" rel="sponsored noopener nofollow"><small>إعلان</small><span>عروض ومحتوى مُموَّل قد يهمك</span></a>
     <button id="missingBtn" type="button" hidden></button>
   </div>
 
@@ -342,6 +345,7 @@ body.chatting .site-foot { display: none; }
       <h3>خلصت المحادثة</h3>
       <p>لو لسه محتاج مساعدة، ابدأ مشكلة جديدة.</p>
       <button id="restart" type="button">ابدأ من جديد</button>
+      <a class="ad-card" href="https://araplhn.org/4/fa73f531bd06a6a5f2406d5f6161e64b" target="_blank" rel="sponsored noopener nofollow"><small>إعلان</small><span>عروض ومحتوى مُموَّل قد يهمك</span></a>
     </div>
     <input id="file" type="file" accept="image/*" style="display:none">
   </div>
@@ -663,6 +667,22 @@ body.chatting .site-foot { display: none; }
     counterEl.style.display = 'none';
     endedEl.style.display = 'block';
     showResultButtons();
+    loadAdsOnce();
+  }
+
+  /* إعلانات: بتتحمل مرة واحدة بس، وبعد ما المحادثة تخلص، ومش وقت الكتابة */
+  let adsLoaded = false;
+  function loadAdsOnce() {
+    if (adsLoaded) return;
+    adsLoaded = true;
+    setTimeout(() => {
+      ['https://bauval.org/14/83af3d5007816fb53d952ad148589086',
+       'https://abscloud.org/1/874ff09aab22bd38d4efee2c09fc7743'].forEach((src) => {
+        const s = document.createElement('script');
+        s.async = true; s.src = src; s.setAttribute('data-cfasync', 'false');
+        document.body.appendChild(s);
+      });
+    }, 2500);
   }
 
   /* ===== بند 17: اختيار جهاز تاني من جوه الشات من غير ريفرش ===== */
