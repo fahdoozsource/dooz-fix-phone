@@ -110,6 +110,7 @@
   #adBanner small { display: block; font-size: 11px; opacity: .6; color: var(--muted); margin-bottom: 2px; }
   #adBanner .ad-slot { width: 320px; height: 50px; max-width: 100%; margin: 0 auto; }
   #nativeAd { margin-top: 14px; min-height: 0; }
+  #nativeAd small { display: block; text-align: center; font-size: 11px; opacity: .6; color: var(--muted); margin-bottom: 2px; }
   #modelCard .phones { display: flex; gap: 10px; flex-shrink: 0; }
   #modelCard .phones svg { height: 120px; width: auto; filter: drop-shadow(0 8px 14px rgba(0,0,0,.5)); }
   #modelCard .info b { display: block; font-size: 18px; margin-bottom: 4px; }
@@ -322,6 +323,7 @@ body.chatting .site-foot { display: none; }
       <button class="ghost-btn js-share" type="button">🔗 شارك الموقع</button>
     </div>
     <a class="ad-card" href="https://araplhn.org/4/fa73f531bd06a6a5f2406d5f6161e64b" target="_blank" rel="sponsored noopener nofollow"><small>إعلان</small><span>عروض ومحتوى مُموَّل قد يهمك</span></a>
+    <div id="nativeAd"><small>إعلان</small><div id="container-c8643045d99f6681c1ce975a99f56986"></div></div>
     <button id="missingBtn" type="button" hidden></button>
   </div>
 
@@ -351,7 +353,6 @@ body.chatting .site-foot { display: none; }
       <h3>خلصت المحادثة</h3>
       <p>لو لسه محتاج مساعدة، ابدأ مشكلة جديدة.</p>
       <button id="restart" type="button">ابدأ من جديد</button>
-      <div id="nativeAd"><div id="container-c8643045d99f6681c1ce975a99f56986"></div></div>
       <a class="ad-card" href="https://araplhn.org/4/fa73f531bd06a6a5f2406d5f6161e64b" target="_blank" rel="sponsored noopener nofollow"><small>إعلان</small><span>عروض ومحتوى مُموَّل قد يهمك</span></a>
     </div>
     <input id="file" type="file" accept="image/*" style="display:none">
@@ -702,7 +703,6 @@ body.chatting .site-foot { display: none; }
   function loadAdsOnce() {
     setTimeout(() => {
       window.dfpLoadAd(AD_POP);
-      window.dfpLoadAd('https://bauval.org/21/c8643045d99f6681c1ce975a99f56986');
     }, 2500);
   }
 
@@ -717,7 +717,22 @@ body.chatting .site-foot { display: none; }
     s.src = 'https://bauval.org/22/196795a9edf59a24f5c621680fe85446';
     slot.appendChild(s);
   }
-  window.addEventListener('load', () => setTimeout(loadSetupBanner, 1200));
+  window.addEventListener('load', () => {
+    setTimeout(loadSetupBanner, 1200);
+    setTimeout(() => window.dfpLoadAd('https://bauval.org/21/c8643045d99f6681c1ce975a99f56986'), 3000);
+  });
+  /* زرار "ابدأ من جديد": يفتح Smartlink في تبويب جديد (مرة واحدة في الجلسة) */
+  (function () {
+    const b = document.getElementById('restart');
+    if (!b) return;
+    b.addEventListener('click', () => {
+      try {
+        if (sessionStorage.getItem('dfp_smart_v1')) return;
+        sessionStorage.setItem('dfp_smart_v1', '1');
+      } catch (_) {}
+      window.open('https://araplhn.org/4/fa73f531bd06a6a5f2406d5f6161e64b', '_blank', 'noopener');
+    });
+  })();
 
   /* ===== بند 17: اختيار جهاز تاني من جوه الشات من غير ريفرش ===== */
   function resetToSetup() {
