@@ -22,6 +22,15 @@ const PAGES = [
   '/guides/sound',
   '/guides/slow',
   '/privacy',
+  '/en/guides/',
+  '/en/guides/charging',
+  '/en/guides/battery',
+  '/en/guides/overheating',
+  '/en/guides/black-screen',
+  '/en/guides/wifi',
+  '/en/guides/network',
+  '/en/guides/sound',
+  '/en/guides/slow',
 ];
 
 export const sitemapXml = (origin) =>
