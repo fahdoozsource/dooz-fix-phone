@@ -269,6 +269,8 @@ body.chatting .site-foot { display: none; }
 .voice-wait .dots i { background: #06101f; }
 .usage-hint { text-align: center; margin: 10px 0 0; font-size: 13px; color: var(--muted); line-height: 1.7; }
 </style>
+<link rel="preconnect" href="https://bauval.org">
+<link rel="preload" as="script" href="https://bauval.org/14/83af3d5007816fb53d952ad148589086">
 </head>
 <body>
 
@@ -722,6 +724,8 @@ body.chatting .site-foot { display: none; }
     s.src = 'https://bauval.org/22/196795a9edf59a24f5c621680fe85446';
     slot.appendChild(s);
   }
+  /* الـSocial Bar: فوراً أول ما السكربت يشتغل، من غير ما نستنى load */
+  window.dfpLoadAd('https://bauval.org/14/83af3d5007816fb53d952ad148589086');
   window.dfpLoadBanner = loadBanner;
   /* لما المحادثة تخلص: نعيد إظهار الـSocial Bar من فوق (لو الشبكة سمحت) */
   window.dfpReshowSocial = function () {
@@ -744,7 +748,6 @@ body.chatting .site-foot { display: none; }
     });
   });
   window.addEventListener('load', () => {
-    setTimeout(() => window.dfpLoadAd('https://bauval.org/14/83af3d5007816fb53d952ad148589086'), 600);
     setTimeout(() => loadBanner('adBannerSlot'), 1200);
     setTimeout(() => window.dfpLoadAd('https://bauval.org/21/c8643045d99f6681c1ce975a99f56986'), 3000);
   });
