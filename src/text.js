@@ -15,7 +15,7 @@ export function isPriceQuestion(text) {
   const STRONG = [
     'سعر', 'اسعار', 'تكلف', 'تكاليف', 'يكلف', 'كلفني', 'مصنعي', 'ثمن', 'فلوس', 'فلوص',
     'بكام', 'بكم', 'قد ايه', 'قد اي', 'قد كام', 'هياخد', 'هياخذ', 'حسابه', 'حسابها', 'حسابك',
-    'اجره', 'اجرت', 'ادفع', 'غالي', 'رخيص', 'ميزانيه', 'الحسبه', 'يقف عليا', 'تقف عليا', 'هيقف عليا', 'هتقف عليا', 'هتعمل كام', 'هدفع', 'price', 'cost', 'how much'
+    'اجره', 'اجرت', 'ادفع', 'غالي', 'رخيص', 'ميزانيه', 'الحسبه', 'يقف عليا', 'تقف عليا', 'هيقف عليا', 'هتقف عليا', 'هتعمل كام', 'هدفع', 'price', 'pricing', 'cost', 'how much', 'how many egp', 'expensive', 'cheap', 'budget', 'quote', 'fees'
   ];
   if (STRONG.some((w) => norm.includes(w))) return true;
   const WORDS = new Set(['كام', 'كم', 'هدفع', 'ادفع', 'هيدفع', 'يدفع', 'اتكلف', 'هتكلف']);
@@ -28,9 +28,9 @@ export function isThanksOnly(text) {
   if (!t || t.length > 60) return false;
   const norm = normalizeAr(t);
   const hasThanks =
-    /(شكرا|متشكر|مشكور|تسلم|يسلمو|جزاك|بارك الله|ربنا يكرمك|الله يكرمك|كتر خيرك|الف شكر|ربنا يبارك|thanks|thank you|thx)/.test(norm);
+    /(شكرا|متشكر|مشكور|تسلم|يسلمو|جزاك|بارك الله|ربنا يكرمك|الله يكرمك|كتر خيرك|الف شكر|ربنا يبارك|thanks|thank you|thx|appreciate|cheers)/.test(norm);
   if (!hasThanks) return false;
-  const hasMore = /[؟?]|(لسه|لكن|بس |مشكله|ازاي|ليه|هل |عندي|جربت|تاني|كمان)/.test(norm);
+  const hasMore = /[؟?]|(لسه|لكن|بس |مشكله|ازاي|ليه|هل |عندي|جربت|تاني|كمان|\b(but|still|how|why|what|also|again|not)\b)/.test(norm);
   const words = norm.split(/\s+/).filter(Boolean);
   return !hasMore && words.length <= 6;
 }
@@ -39,6 +39,9 @@ export function isThanksOnly(text) {
 export function detectSignal(text) {
   const n = normalizeAr(text);
   if (!n || n.length > 400) return null;
+  if (/(that['’]?s wrong|you are wrong|you['’]?re wrong|incorrect|not correct)/.test(n)) return 'correction';
+  if (/(still (not|broken|the same|happening|there)|did not work|didn['’]?t work|does not work|doesn['’]?t work|same problem|no change|did not help|didn['’]?t help|not fixed)/.test(n)) return 'unsolved';
+  if (/(it works|it['’]?s working|working now|that worked|it worked|fixed it|it is fixed|problem solved|solved it)/.test(n)) return 'solved';
   if (/(كلامك غلط|ردك غلط|الحل غلط|المعلومه غلط|معلومه غلط|دي غلط|ده غلط|دا غلط|مش صح|مش صحيح|غير صحيح|مش دقيق|غلطان|الصح انه|الصح ان|الصحيح انه|تصحيح|صحح)/.test(n)) return 'correction';
   if (/(لسه|لسا|ماتحلت|ما اتحلت|مش اتحلت|مفيش فايده|مفيش فرق|نفس المشكله|برضو|برده|ما نفع|منفع|مش زبط|مازبط|مفيش تغيير)/.test(n)) return 'unsolved';
   if (/(اتحلت|اشتغل|زبطت|زبط|تمام الحمد|الحمد لله|نجح|اتصلح|رجعت تشتغل|بقت تمام)/.test(n)) return 'solved';
@@ -73,8 +76,8 @@ export function parseTagged(raw) {
   return out;
 }
 
-const stripTitle = (s) => String(s || '').replace(/^\s*المشكل[ةه]\s+[^\s:：]+(\s+عشرة)?\s*[:：]\s*/, '').trim();
-const stripFix = (s) => String(s || '').replace(/^\s*(الحل|الحلول)\s*[:：]\s*/, '').trim();
+const stripTitle = (s) => String(s || '').replace(/^\s*المشكل[ةه]\s+[^\s:：]+(\s+عشرة)?\s*[:：]\s*/, '').replace(/^\s*Problem\s+\d+\s*[:：.-]\s*/i, '').trim();
+const stripFix = (s) => String(s || '').replace(/^\s*(الحل|الحلول)\s*[:：]\s*/, '').replace(/^\s*Fix(es)?\s*[:：]\s*/i, '').trim();
 
 export function buildFaultBody(parsed, S) {
   const blocks = [];

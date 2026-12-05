@@ -1,7 +1,7 @@
 import { getPhoneInfo } from './src/data/index.js';
 import { robotsTxt, sitemapXml, withSeoTags, GOOGLE_VERIFY_PATH, googleVerify } from './src/seo.js';
 import { getKnowledge } from './src/data/knowledge.js';
-import { getStr, DEFAULT_LANG } from './src/strings.js';
+import { getStr, DEFAULT_LANG, normLang } from './src/strings.js';
 import { loadKbEntries, buildKbText, recordShown, sanitizeLearn, planOutcome, applyDelta } from './src/kb.js';
 import { errOut } from './src/gemini.js';
 import { formatPrices } from './src/prices.js';
@@ -49,7 +49,7 @@ function isOwnerRequest(request, env) {
 }
 
 async function runDiagnose(data, env, ctx, ip, owner) {
-  const lang = String(data.lang || DEFAULT_LANG);
+  const lang = normLang(data.lang);
   const S = getStr(lang);
   const KEY = env.GEMINI_API_KEY;
   if (!KEY) return errOut('config', lang);
@@ -119,7 +119,7 @@ async function runDiagnose(data, env, ctx, ip, owner) {
 
   const quota = isFirstReply && !owner ? await dailyQuota(env, ip) : null;
   if (quota && quota.blocked) {
-    return { error: 'وصلتوا للحد اليومي للتشخيصات من نفس الشبكة. جرّب تاني بعد ما العداد يخلص.', code: 'limit', retry: false, until: quota.until };
+    return { error: S.dailyLimit, code: 'limit', retry: false, until: quota.until };
   }
 
   // ملف الجهاز (بحث مرة واحدة لكل موديل ثم كاش) + الحالات المسجلة بالتوازي
@@ -139,7 +139,7 @@ async function runDiagnose(data, env, ctx, ip, owner) {
 
   const promptInput = {
     brand, modelName, os, fault, desc, isFirstReply, staticInfo,
-    profileText: profile.state === 'hit' ? profile.text : '', kbText: buildKbText(kbEntries)
+    profileText: profile.state === 'hit' ? profile.text : '', kbText: buildKbText(kbEntries), lang
   };
 
   const [diagnosis, prices] = await Promise.all([
@@ -159,7 +159,7 @@ async function runDiagnose(data, env, ctx, ip, owner) {
 
   // لو المدقق وقع، الرد الخام يكمل بدل ما العميل ياخد خطأ
   const edited = await runAgent('editor', editor, makeCtx({
-    raw: diagnosis.data.raw, brand, modelName, os, customerText: [desc, ...userMessages.map((m) => String(m.text || ''))].join(' ')
+    lang, raw: diagnosis.data.raw, brand, modelName, os, customerText: [desc, ...userMessages.map((m) => String(m.text || ''))].join(' ')
   }));
   const priceRes = prices && prices.status === STATUS.OK ? prices.data : null;
 
@@ -199,7 +199,7 @@ export default {
           out = await runDiagnose(data, env, ctx, request.headers.get('CF-Connecting-IP'), owner);
         } catch (e) {
           console.log('[run] unexpected error:', e && e.message);
-          out = errOut('unknown', data.lang);
+          out = errOut('unknown', normLang(data.lang));
         }
         return jsonResponse(out);
       });

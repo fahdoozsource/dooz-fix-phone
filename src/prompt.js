@@ -1,5 +1,5 @@
 // بناء الـ system prompt. العناوين والتحية والرسائل الثابتة يضيفها الكود، فالنموذج بيكتب بوسوم بس.
-import { getStr } from './strings.js';
+import { getStr, STR } from './strings.js';
 
 const UI_HINTS = [
   [/samsung|سامسونج/i, 'سامسونج: واجهة One UI (قبلها Samsung Experience). أسماء أقسام الإعدادات بتتغير بين الإصدارات، خصوصًا قسم رعاية البطارية والجهاز.'],
@@ -52,7 +52,7 @@ const PARTS_KNOWLEDGE = `
 `;
 
 // جملة الرد الثابتة لو العميل سأل عن جهاز تاني
-export const OTHER_DEVICE_REPLY = 'لو عندك مشكلة في تليفون تاني، دوس على زرار «اختيار جهاز تاني» اللي فوق الشات، واختار نوع التليفون بتاعك، وابدأ محادثة من الأول، والفني هيرد عليك ويحل معاك المشكلة.';
+export const OTHER_DEVICE_REPLY = STR['ar-eg'].otherDevice;
 // النسخ الاحتياطي + التركيز على جهاز العميل فقط
 const EXTRA_RULES = `
 النسخ الاحتياطي (مهم):
@@ -113,7 +113,23 @@ function followupRules() {
 `;
 }
 
-export function buildSystemPrompt({ brand, modelName, os, fault, desc, isFirstReply, staticInfo, profileText, kbText }) {
+function englishOverride() {
+  const E = STR.en;
+  return `
+
+LANGUAGE OVERRIDE (highest priority; it replaces every earlier rule about language, Egyptian dialect, Arabic spelling, Arabic technical terms and Latin letters):
+- The customer is using the website in English. Write ALL of your reply text in clear, simple, natural English that a non-technical person can follow. Do not use Arabic words inside causes, fixes or questions.
+- Keep the structural tags EXACTLY as defined above, in Arabic, because software parses them: "نوع: عطل" or "نوع: ميزة", "س:", "ح:", "ضمان: نعم", "سؤال:". Only the text after each tag is English.
+- Wherever the rules above tell you to write a fixed sentence verbatim, write the English version below instead of the Arabic one.
+  Closing sentence: «${E.closing}»
+  Other-device reply: «${E.otherDevice}»
+- Settings paths use English menu names, like: Settings > Battery > Battery health. If the path differs between versions, give the closest path and say: if you can't find it, tell me what you see or send a screenshot.
+- Technical terms in plain English: screen, touch, proximity sensor, motherboard, charging port, charger, battery, speaker, microphone, camera, SIM card, hardware, software, spare part, labor, thermal paste, flex cable.
+- No markdown symbols, no stars, no tables, no bullet lists. Every sentence must be complete and correct. Never mention prices.
+- If the customer only thanks you, reply: ${E.thanksReply}`;
+}
+
+export function buildSystemPrompt({ brand, modelName, os, fault, desc, isFirstReply, staticInfo, profileText, kbText, lang }) {
   const today = new Date().toISOString().slice(0, 10);
   const osKnown = os && os !== 'غير محدد' && os.trim() !== '';
   const infoText = staticInfo ? '\n' + staticInfo : '';
@@ -192,5 +208,5 @@ ${PARTS_KNOWLEDGE}
 - لا تخترع معلومات. إذا لم تكن متأكدًا فقل ذلك.
 - إذا شكرك العميل فقط فرد بجملة: الشكر لله، تحت أمرك.
 - لا تقل إنك ذكاء اصطناعي.
-`.trim();
+`.trim() + (lang === 'en' ? englishOverride() : '');
 }

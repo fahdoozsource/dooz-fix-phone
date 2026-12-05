@@ -4,15 +4,14 @@ import { parseTagged, buildFaultBody, buildFeatureBody, primaryFromParsed } from
 import { hash36, normKey, findProven } from '../kb.js';
 import { formatPrices } from '../prices.js';
 import { maybeInWarranty } from '../profile.js';
-import { OTHER_DEVICE_REPLY } from '../prompt.js';
 
 export function assembler(ctx) {
   const { S, isFirstReply, ended, needPrices, priceRes, fault, modelName, profile, kbEntries } = ctx;
   let answer = ctx.answer || S.noAnswer;
 
   // لو الموديل رد بجملة "جهاز تاني": نرجّع الجملة الثابتة بس، من غير أسعار ولا إضافات
-  if (!isFirstReply && answer.includes('اختيار جهاز تاني')) {
-    return ok('assembler', { answer: OTHER_DEVICE_REPLY, primary: null });
+  if (!isFirstReply && (answer.includes('اختيار جهاز تاني') || /choose another device/i.test(answer))) {
+    return ok('assembler', { answer: S.otherDevice, primary: null });
   }
 
   // الأسعار اختيارية: لو تنسيقها وقع، الرد يكمل

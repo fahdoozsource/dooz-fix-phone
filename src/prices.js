@@ -65,8 +65,20 @@ export function parsePrices(raw) {
 
 const range = (S, a, b) => (a === b ? a + ' ' + S.currency : a + ' ' + S.to + ' ' + b + ' ' + S.currency);
 
+const PART_EN = [
+  ['سوكت شحن', 'Charging port'], ['منفذ الشحن', 'Charging port'], ['شاشة', 'Screen'], ['بطاري', 'Battery'], ['فلاتة', 'Flex cable'],
+  ['كاميرا', 'Camera'], ['سماعة', 'Speaker'], ['ميكروفون', 'Microphone'], ['مايك', 'Microphone'], ['بصمة', 'Fingerprint sensor'],
+  ['لوحة', 'Motherboard'], ['بورد', 'Motherboard'], ['زرار', 'Button'], ['غطاء', 'Back cover'], ['ظهر', 'Back cover'], ['اهتزاز', 'Vibration motor']
+];
+function partEn(name) {
+  const n = String(name || '');
+  for (const [ar, en] of PART_EN) if (n.includes(ar)) return en;
+  return /[\u0600-\u06FF]/.test(n) ? 'Replacement part' : n;
+}
+
 export function formatPrices(r, S) {
   const note = S.priceNoSource || NO_SOURCE_NOTE;
+  const pt = S.partTypes || null;
   if (r.noPrice) return S.priceFail;
   if (r.self && !r.parts.size && !r.solder && !r.fit && !r.soft) return S.selfFix;
   const lines = [];
@@ -76,7 +88,7 @@ export function formatPrices(r, S) {
   if (r.parts.size) {
     lines.push(S.partsLabel);
     for (const [name, vars] of r.parts) {
-      for (const v of vars) lines.push(name + ' (' + v.type + '): ' + range(S, v.min, v.max));
+      for (const v of vars) lines.push((pt ? partEn(name) : name) + ' (' + (pt ? (pt[v.type] || v.type) : v.type) + '): ' + range(S, v.min, v.max));
       lo += Math.min(...vars.map((v) => v.min));
       hi += Math.max(...vars.map((v) => v.max));
       items++;
@@ -87,7 +99,7 @@ export function formatPrices(r, S) {
   if (r.soft) { lines.push(S.softLabel + ' ' + range(S, r.soft.min, r.soft.max)); lo += r.soft.min; hi += r.soft.max; items++; }
   lines.push(S.totalLabel + ' ' + range(S, lo, hi));
   if (r.source === 'سوق') lines.push(S.priceMarket);
-  if (r.source === 'سوق' && r.sites && r.sites.length) lines.push('المصدر: ' + r.sites.join('، '));
+  if (r.source === 'سوق' && r.sites && r.sites.length) lines.push((S.sourceWord || 'المصدر: ') + r.sites.join(pt ? ', ' : '، '));
   return lines.join('\n');
 }
 

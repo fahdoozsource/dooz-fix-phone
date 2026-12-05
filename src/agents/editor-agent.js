@@ -92,4 +92,27 @@ export function guardPrices(text, customerText) {
   }).replace(/ {2,}/g, ' ');
 }
 
-export const editor = (ctx) => ok('editor', { answer: guardPrices(cleanAnswer(ctx.raw, ctx.brand, ctx.modelName, ctx.os), ctx.customerText) });
+// الإنجليزي: تنظيف خفيف بس (من غير قاموس الإملاء العربي ولا شيل الكلمات اللاتينية القصيرة)
+function cleanEnglish(text, customerText) {
+  const mine = new Set(String(customerText || '').replace(/,/g, '').match(/\d+/g) || []);
+  const MONEY_EN = /(?:\b(?:EGP|LE|USD)\s?|E£|£|\$)\s?([0-9][0-9.,]*)|\b([0-9][0-9.,]*)\s?(?:EGP|LE|USD|pounds?|dollars?|bucks)\b/gi;
+  return String(text || '')
+    .normalize('NFC')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u200B-\u200F\u202A-\u202E\uFEFF\uFFFD]/g, '')
+    .replace(/[*#`]+/g, '')
+    .replace(/^\s*[-•]\s+/gm, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(MONEY_EN, (m, a, b) => {
+      const n = String(a || b || '').replace(/,/g, '').match(/\d+/);
+      return n && mine.has(n[0]) ? m : 'a market-dependent price';
+    })
+    .replace(/ {2,}/g, ' ')
+    .trim();
+}
+
+export const editor = (ctx) => ok('editor', {
+  answer: ctx.lang === 'en'
+    ? cleanEnglish(ctx.raw, ctx.customerText)
+    : guardPrices(cleanAnswer(ctx.raw, ctx.brand, ctx.modelName, ctx.os), ctx.customerText)
+});
