@@ -61,7 +61,8 @@ export async function researchProfile(env, KEY, startedAt, brand, model) {
     'قطع الغيار: لكل قطعة (الشاشة، البطارية، منفذ الشحن، فلاتة الشاشة، البصمة، الكاميرا، زرار الباور والصوت) هل تقبل قطعة شعبية أو كوبي بدون مشاكل، أم لا تعمل إلا بقطعة أصلية أو خلع. لا تكتب أصلية إلا إذا كنت متأكدًا، وإذا لم تتأكد اكتب: غير مؤكد\n';
 
   const r = await callGemini(KEY, { contents: [{ role: 'user', parts: [{ text: prompt }] }] }, startedAt, {
-    models: MODELS, timeoutMs: 22000, maxTokens: 900, temperature: 0.1, search: true
+    models: MODELS, timeoutMs: 22000, maxTokens: 900, temperature: 0.1, search: true,
+    fc: { env, queries: [phone + ' specifications release year', phone + ' common problems spare parts replacement'] }
   });
   let parsed = null;
   if (r.ok) parsed = parseProfile(extractAnswer(r.json));

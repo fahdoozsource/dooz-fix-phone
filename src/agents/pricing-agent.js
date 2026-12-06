@@ -26,7 +26,7 @@ export async function pricing(ctx) {
       if (hit && Array.isArray(hit.parts)) return ok('pricing', unpack(hit));
     } catch (_) {}
   }
-  const res = await lookupPrices(ctx.key, ctx.startedAt, q);
+  const res = await lookupPrices(ctx.key, ctx.startedAt, q, ctx.env);
   if (cacheable && res && !res.noPrice && !res.other && res.parts instanceof Map && (res.parts.size || res.solder || res.soft || res.self)) {
     try { await kv.put(key, JSON.stringify(pack(res)), { expirationTtl: PRICE_TTL }); } catch (_) {}
   }

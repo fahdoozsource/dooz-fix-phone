@@ -1,5 +1,6 @@
 // الاتصال بـ Gemini: نماذج احتياطية، مهلة كلية، ورسائل أخطاء واضحة.
 import { getStr } from "./strings.js"
+import { searchContext } from "./firecrawl.js"
 
 export const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
 export const FAST_MODELS = ['gemini-3.5-flash-lite'];
@@ -21,6 +22,21 @@ function codeForStatus(status, msg) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function callGemini(KEY, body, startedAt, opts = {}) {
+  // بحث Firecrawl بدل google_search: لو opts.fc = { env, queries } ورجّع نتائج، بنحطها في البرومبت ونوقف بحث جيميناي
+  let fc = { used: false, sites: [] };
+  if (opts.search && opts.fc) {
+    const ctx = await searchContext(opts.fc.env, opts.fc.queries, { location: opts.fc.location });
+    if (ctx) {
+      body = JSON.parse(JSON.stringify(body));
+      const part = body.contents && body.contents[0] && body.contents[0].parts && body.contents[0].parts[0];
+      if (part && typeof part.text === 'string') {
+        part.text = 'نتائج بحث ويب حقيقية الآن (استخدمها كمصدر وحيد للمعلومات المتغيرة، ولا تضف أي رقم أو معلومة غير موجودة فيها):\n' +
+          ctx.text + '\n\n' + part.text;
+        opts = { ...opts, search: false };
+        fc = { used: true, sites: ctx.sites };
+      }
+    }
+  }
   const models = opts.models || MODELS;
   const maxTimeout = opts.timeoutMs || MAIN_TIMEOUT_MS;
   let lastError = 'خطأ غير معروف';
@@ -50,7 +66,7 @@ export async function callGemini(KEY, body, startedAt, opts = {}) {
 
       let json = {};
       try { json = await res.json(); } catch (_) { json = {}; }
-      if (res.ok) return { ok: true, json };
+      if (res.ok) return { ok: true, json, fc };
 
       const msg = (json && json.error && json.error.message) || 'خطأ من جيميناي';
       lastError = '[' + model + ' / ' + res.status + '] ' + msg;

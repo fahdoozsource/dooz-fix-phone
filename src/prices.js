@@ -136,7 +136,7 @@ const FORMAT =
   'إذا كان سؤال العميل عن جهاز غير الجهاز المحدد (ماركة أو موديل مختلف)، أو كان سؤالًا مبهمًا مكمّلًا لحديث سابق عن جهاز تاني (زي: دي أسعار أنهي شاشة؟ أو كام الأصلي؟)، اكتب سطرًا واحدًا فقط: غير. ' +
   'إذا كان في التشخيص أكثر من عطل فاحسب للعطل الأرجح فقط. لا تكتب إجماليًا.\n';
 
-export async function lookupPrices(KEY, startedAt, ctx) {
+export async function lookupPrices(KEY, startedAt, ctx, env) {
   const device =
     'الجهاز المحدد: ' + ctx.brand + ' ' + ctx.modelName + '\n' +
     'نوع العيب: ' + ctx.fault + '\n' +
@@ -156,6 +156,15 @@ export async function lookupPrices(KEY, startedAt, ctx) {
     'اكتب النتائج كنقاط قصيرة بالشكل: القطعة | النوع | السعر بالجنيه | الموقع. ' +
     'لا تكتب سعرًا إلا إذا وجدته فعلًا في نتيجة البحث لنفس الموديل أو لنفس القطعة، ولا تخمّن. ولو ما لقيتش سعرًا لنوع معين اكتب إنه غير متوفر.\n' +
     device;
+  // استعلامات Firecrawl (لو مفعّل): بنفس الجهاز والعطل وسؤال العميل
+  const phoneName = ((ctx.brand && ctx.brand !== 'هاتف آخر' ? ctx.brand + ' ' : '') + (ctx.modelName || '')).trim();
+  const fcOpt = env ? {
+    env, location: 'Egypt',
+    queries: [
+      'سعر ' + (ctx.fault || '') + ' ' + phoneName + ' مصر جنيه',
+      'سعر ' + String(ctx.lastText || '').slice(0, 60) + ' ' + phoneName + ' مصر'
+    ]
+  } : undefined;
   const convertPrompt = (found) =>
     'حوّل نتائج البحث التالية إلى الصيغة المطلوبة فقط. لا تضف أي رقم غير موجود في النتائج. ' +
     'اكتب "مصدر|سوق" فقط إذا كانت النتائج فيها أسعار فعلية.\n\nنتائج البحث:\n' + found.slice(0, 3500) + '\n\n' +
@@ -174,12 +183,12 @@ export async function lookupPrices(KEY, startedAt, ctx) {
   for (const m of MODELS) {
     if (left() < 8000) break;
     const r = await callGemini(KEY, { contents: [{ role: 'user', parts: [{ text: researchPrompt }] }] }, startedAt, {
-      models: [m], timeoutMs: Math.min(22000, left() - 6000), maxTokens: 900, search: true, temperature: 0.1
+      models: [m], timeoutMs: Math.min(22000, left() - 6000), maxTokens: 900, search: true, temperature: 0.1, fc: fcOpt
     });
     if (!r.ok) continue;
     const found = extractAnswer(r.json);
     if (!found || found.trim().length < 20) continue;
-    const g = groundingInfo(r.json);
+    const g = r.fc && r.fc.used ? { grounded: true, sites: r.fc.sites } : groundingInfo(r.json);
     if (left() < 4000) break;
     const c = await callGemini(KEY, { contents: [{ role: 'user', parts: [{ text: convertPrompt(found) }] }] }, startedAt, {
       models: [MODELS[0]], timeoutMs: Math.min(10000, left()), maxTokens: 600, temperature: 0
