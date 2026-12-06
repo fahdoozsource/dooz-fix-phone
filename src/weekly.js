@@ -18,9 +18,9 @@ function parseJson(text) {
   try { return JSON.parse(m[0]); } catch (_) { return null; }
 }
 
-async function ask(KEY, prompt, tokens) {
+async function ask(KEY, prompt, tokens, fc) {
   const r = await callGemini(KEY, { contents: [{ role: 'user', parts: [{ text: prompt }] }] }, Date.now(), {
-    models: MODELS, timeoutMs: 30000, maxTokens: tokens || 1200, temperature: 0.1, search: true
+    models: MODELS, timeoutMs: 30000, maxTokens: tokens || 1200, temperature: 0.1, search: true, fc
   });
   return r.ok ? extractAnswer(r.json) : '';
 }
@@ -32,15 +32,17 @@ async function readList(env, key) {
   } catch (_) { return []; }
 }
 
-async function discover(KEY) {
+async function discover(KEY, env) {
   const today = new Date().toISOString().slice(0, 10);
+  const ym = today.slice(0, 7);
   const raw = await ask(KEY,
     'Today is ' + today + '. Search the web for smartphones officially released or announced in the last 60 days ' +
     'by these brands only: ' + BRANDS.join(', ') + '.\n' +
     'Return ONLY a JSON array (max 15 items) of objects like {"brand":"<exactly one of the brands above>","model":"<model name>","release":"YYYY-MM"}.\n' +
     'Write the model name in the same style as these examples: Samsung "Galaxy S25 Ultra", Apple iPhone "iPhone 16 Pro", ' +
     'Xiaomi "Redmi Note 14 Pro", Oppo "Reno 13", Realme "Realme 14 Pro", Vivo "V50", Infinix "Note 50 Pro", Tecno "Camon 40", Google Pixel "Pixel 9". ' +
-    'Include only phones you found in reliable sources. If you found none, return [].', 2000);
+    'Include only phones you found in reliable sources. If you found none, return [].', 2000,
+    { env, queries: ['new smartphones released ' + ym, 'newly announced phones launch this month ' + ym, 'upcoming and just launched smartphones ' + today.slice(0, 4)] });
   const arr = parseJson(raw);
   if (!Array.isArray(arr)) return [];
   return arr
@@ -48,10 +50,11 @@ async function discover(KEY) {
     .map((x) => ({ brand: x.brand, model: x.model.trim().slice(0, 60), release: String(x.release || '').slice(0, 7) }));
 }
 
-async function confirm(KEY, c) {
+async function confirm(KEY, c, env) {
   const raw = await ask(KEY,
     'Search the web and confirm that the phone "' + c.brand + ' ' + c.model + '" is a real phone that was officially released or announced. ' +
-    'Return ONLY JSON like {"exists":true,"year":2025}. If you cannot confirm it from reliable sources, return {"exists":false}.', 400);
+    'Return ONLY JSON like {"exists":true,"year":2025}. If you cannot confirm it from reliable sources, return {"exists":false}.', 400,
+    { env, queries: [c.brand + ' ' + c.model + ' release date official announcement'] });
   const j = parseJson(raw);
   const year = j && +j.year;
   return !!(j && j.exists === true && year >= new Date().getFullYear() - 1);
@@ -66,10 +69,10 @@ export async function weeklyUpdate(env) {
   const known = new Set((await readList(env, LIST_KEY)).concat(await readList(env, PENDING_KEY))
     .map((x) => normKey(x.brand + x.model)));
   const found = [];
-  const candidates = (await discover(KEY)).filter((c) => !known.has(normKey(c.brand + c.model))).slice(0, MAX_NEW);
+  const candidates = (await discover(KEY, env)).filter((c) => !known.has(normKey(c.brand + c.model))).slice(0, MAX_NEW);
 
   for (const c of candidates) {
-    if (await confirm(KEY, c)) {
+    if (await confirm(KEY, c, env)) {
       await researchProfile(env, KEY, Date.now(), c.brand, c.model); // يحفظ ملف الجهاز كمرجع
       found.push(c);
     }
