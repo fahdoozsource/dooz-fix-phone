@@ -222,6 +222,115 @@ async function appGate(request, env, next) {
   return withCors(await next(), cors);
 }
 
+/* ===== محوّل الأبليكيشن: نفس عقل الموقع (runDiagnose) بنفس الشكل اللي الأبليكيشن مستنيه ===== */
+const appLang = (l) => (String(l || '').toLowerCase().startsWith('en') ? 'en' : 'ar-eg');
+
+function appFirstUserText(dev, lang) {
+  const fault = String(dev.faultCategory || '').slice(0, 80);
+  const desc = String(dev.faultDescription || '').slice(0, 800);
+  return lang === 'en'
+    ? 'Hello, I have a ' + dev.brand + ' ' + dev.model + '. The problem: ' + fault + (desc ? '. ' + desc : '')
+    : 'السلام عليكم، معايا ' + dev.brand + ' ' + dev.model + '، والمشكلة: ' + fault + (desc ? '. ' + desc : '');
+}
+
+function appMessages(dev, history, lang) {
+  const msgs = [{ role: 'user', text: appFirstUserText(dev, lang) }];
+  for (const m of Array.isArray(history) ? history.slice(-30) : []) {
+    if (!m || typeof m.text !== 'string' || !m.text.trim()) continue;
+    msgs.push({ role: m.role === 'agent' ? 'bot' : 'user', text: m.text.slice(0, 2000) });
+  }
+  return msgs;
+}
+
+export function parseAnswerProblems(answer, S) {
+  const out = [];
+  let n = 0;
+  for (const block of String(answer || '').split(/\n\s*\n/)) {
+    const b = block.trim();
+    const title = S.problemTitle(n + 1) + ' ';
+    if (!b.startsWith(title) && !b.startsWith(S.problemTitle(n + 1))) continue;
+    const rest = b.slice(S.problemTitle(n + 1).length).trim();
+    const i = rest.indexOf('\n' + S.fixLabel);
+    const cause = (i >= 0 ? rest.slice(0, i) : rest).trim();
+    const fix = (i >= 0 ? rest.slice(i + 1 + S.fixLabel.length) : '').trim();
+    if (!cause && !fix) continue;
+    n++;
+    out.push({ cause, fix });
+    if (n >= 20) break;
+  }
+  return out;
+}
+
+async function appDiagnose(d, env, ctx, ip) {
+  const dev = d.device && typeof d.device === 'object' ? d.device : {};
+  const lang = appLang(d.language);
+  const messages = appMessages(dev, d.history, lang);
+  const out = await runDiagnose({
+    lang, brand: dev.brand, model: dev.model, fault: dev.faultCategory, desc: dev.faultDescription, os: '', messages
+  }, env, ctx, ip, false);
+  return { out, lang, userCount: messages.filter((m) => m.role === 'user').length };
+}
+
+async function handleAppChat(request, env, ctx) {
+  let d = {};
+  try { d = await request.json(); } catch (_) { return jsonResponse({ error: 'bad request', code: 'bad' }, 400); }
+  let r;
+  try { r = await appDiagnose(d, env, ctx, request.headers.get('CF-Connecting-IP')); }
+  catch (e) { console.log('[app/chat] error:', e && e.message); return jsonResponse(errOut('unknown', appLang(d.language)), 502); }
+  const { out, userCount } = r;
+  if (out.error) return jsonResponse({ error: out.error, code: out.code, retry: out.retry }, out.code === 'limit' ? 429 : 502);
+  const dev = d.device || {};
+  return jsonResponse({
+    reply: out.answer,
+    quickReplies: [],
+    suspectedComponent: String(dev.faultCategory || ''),
+    confidence: Math.min(92, 55 + 12 * Math.max(0, userCount - 1)),
+    readyForPlan: true,
+    matchedFixIds: [],
+    ended: !!out.ended
+  });
+}
+
+async function handleAppPlan(request, env, ctx) {
+  let d = {};
+  try { d = await request.json(); } catch (_) { return jsonResponse({ error: 'bad request', code: 'bad' }, 400); }
+  const lang = appLang(d.language);
+  const S = getStr(lang);
+  const dev = d.device || {};
+  // أول رد للفني في المحادثة هو اللي فيه كل الأسباب والحلول
+  let first = (Array.isArray(d.history) ? d.history : []).find((m) => m && m.role === 'agent' && typeof m.text === 'string' && parseAnswerProblems(m.text, S).length);
+  let text = first ? first.text : '';
+  if (!text) {
+    let r;
+    try { r = await appDiagnose({ ...d, history: [] }, env, ctx, request.headers.get('CF-Connecting-IP')); }
+    catch (e) { return jsonResponse(errOut('unknown', lang), 502); }
+    if (r.out.error) return jsonResponse({ error: r.out.error, code: r.out.code }, r.out.code === 'limit' ? 429 : 502);
+    text = r.out.answer || '';
+  }
+  const problems = parseAnswerProblems(text, S);
+  if (!problems.length) return jsonResponse({ error: lang === 'en' ? 'Could not build repair steps. Ask the technician a question first.' : 'مقدرتش أجهّز خطوات الإصلاح. اسأل الفني سؤال الأول.', code: 'no_plan' }, 422);
+  const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+  const steps = problems.slice(0, 8).map((p, i) => ({
+    stepNumber: i + 1,
+    title: clip(p.cause.replace(/\s+/g, ' '), 90),
+    instruction: p.fix,
+    toolRequired: '',
+    verificationHint: ''
+  }));
+  return jsonResponse({
+    rootCause: problems[0].cause,
+    suspectedComponent: String(dev.faultCategory || ''),
+    confidence: 70,
+    safetyNotice: lang === 'en'
+      ? 'Back up your data before any reset or reflash. If the battery is swollen or the phone smells burnt, stop using and charging it and see a technician.'
+      : 'اعمل نسخة احتياطية لبياناتك قبل أي إعادة ضبط أو تفليش. لو البطارية منفوخة أو فيه ريحة حريق وقّف الاستخدام والشحن وروح لفني.',
+    diagnosticSummary: problems.slice(0, 3).map((p, i) => (i + 1) + '. ' + clip(p.cause.replace(/\s+/g, ' '), 140)).join('\n'),
+    groundedFromFixIds: [],
+    groundedSourceNote: lang === 'en' ? 'Generated by the DooZ FIX PHONE diagnosis engine.' : 'من محرك تشخيص دوز فيكس فون.',
+    steps
+  });
+}
+
 async function routeRequest(request, env, ctx) {
     const url = new URL(request.url);
     const post = (fn) => (request.method !== 'POST' ? jsonResponse({ error: 'Method not allowed' }, 405) : fn());
@@ -248,6 +357,11 @@ async function routeRequest(request, env, ctx) {
       });
     }
     if (url.pathname === '/api/app-ping') return jsonResponse({ ok: true });
+    if (url.pathname === '/api/app/chat' || url.pathname === '/api/app/plan') {
+      // مسارات الأبليكيشن بس: لازم X-App-Key (appGate بيتحقق منه قبل ما نوصل هنا)
+      if (!request.headers.has('X-App-Key')) return jsonResponse({ error: 'unauthorized', code: 'app_key' }, 401);
+      return post(() => (url.pathname === '/api/app/chat' ? handleAppChat(request, env, ctx) : handleAppPlan(request, env, ctx)));
+    }
     if (url.pathname === '/api/models') return handleModels(env);
     if (url.pathname === '/api/feedback') return post(() => (rateLimited(request, 'feedback') ? tooMany() : handleFeedback(request, env)));
     if (url.pathname === '/api/outcome') return post(() => (rateLimited(request, 'outcome') ? tooMany() : handleOutcome(request, env)));
