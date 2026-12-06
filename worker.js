@@ -242,7 +242,7 @@ function appMessages(dev, history, lang) {
   return msgs;
 }
 
-export function parseAnswerProblems(answer, S) {
+function parseAnswerProblems(answer, S) {
   const out = [];
   let n = 0;
   for (const block of String(answer || '').split(/\n\s*\n/)) {
