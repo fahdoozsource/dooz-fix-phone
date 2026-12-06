@@ -178,8 +178,51 @@ async function runDiagnose(data, env, ctx, ip, owner) {
   return { answer, ended, learn: learnOut || null };
 }
 
-export default {
-  async fetch(request, env, ctx) {
+// ===== بوابة الأبليكيشن =====
+// الأبليكيشن (Capacitor) بيكلم نفس الـ API بتاع الموقع من أصل تاني، فمحتاجين CORS + مفتاح.
+// ملحوظة: أي مفتاح جوه تطبيق ممكن حد يستخرجه، فالمفتاح هنا فلتر أول مش حماية كاملة؛
+// الحماية الحقيقية هي حدود الاستخدام (watchdog) وفحص الأصل وحجم الطلب.
+const APP_ORIGINS = ['https://localhost', 'http://localhost', 'capacitor://localhost'];
+const APP_MAX_BODY = 8 * 1024 * 1024;
+
+function appCorsHeaders(request) {
+  const o = request.headers.get('Origin') || '';
+  const h = {
+    'Access-Control-Allow-Headers': 'Content-Type, X-App-Key',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Max-Age': '86400',
+    'Vary': 'Origin'
+  };
+  if (APP_ORIGINS.includes(o)) h['Access-Control-Allow-Origin'] = o;
+  return h;
+}
+function sameSecret(a, b) {
+  const x = String(a || ''), y = String(b || '');
+  if (!y || x.length !== y.length) return false;
+  let d = 0;
+  for (let i = 0; i < y.length; i++) d |= x.charCodeAt(i) ^ y.charCodeAt(i);
+  return d === 0;
+}
+function withCors(res, cors) {
+  const out = new Response(res.body, res);
+  for (const k of Object.keys(cors)) out.headers.set(k, cors[k]);
+  return out;
+}
+async function appGate(request, env, next) {
+  const cors = appCorsHeaders(request);
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  const origin = request.headers.get('Origin');
+  if (origin && !APP_ORIGINS.includes(origin)) return withCors(jsonResponse({ error: 'forbidden', code: 'origin' }, 403), cors);
+  if (!String(env.APP_API_KEY || '').trim()) return withCors(jsonResponse({ error: 'app access not configured', code: 'app_off' }, 503), cors);
+  if (!sameSecret(request.headers.get('X-App-Key'), String(env.APP_API_KEY).trim())) {
+    return withCors(jsonResponse({ error: 'unauthorized', code: 'app_key' }, 401), cors);
+  }
+  const len = Number(request.headers.get('Content-Length') || 0);
+  if (len > APP_MAX_BODY) return withCors(jsonResponse({ error: 'too large', code: 'size' }, 413), cors);
+  return withCors(await next(), cors);
+}
+
+async function routeRequest(request, env, ctx) {
     const url = new URL(request.url);
     const post = (fn) => (request.method !== 'POST' ? jsonResponse({ error: 'Method not allowed' }, 405) : fn());
 
@@ -204,6 +247,7 @@ export default {
         return jsonResponse(out);
       });
     }
+    if (url.pathname === '/api/app-ping') return jsonResponse({ ok: true });
     if (url.pathname === '/api/models') return handleModels(env);
     if (url.pathname === '/api/feedback') return post(() => (rateLimited(request, 'feedback') ? tooMany() : handleFeedback(request, env)));
     if (url.pathname === '/api/outcome') return post(() => (rateLimited(request, 'outcome') ? tooMany() : handleOutcome(request, env)));
@@ -226,6 +270,16 @@ export default {
     if (url.pathname === '/sitemap.xml') return sitemapXml(url.origin);
     if (url.pathname === '/' || url.pathname === '/index.html') return withSeoTags(request, env, url.origin);
     return env.ASSETS.fetch(request);
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith('/api/')) {
+      const preflight = request.method === 'OPTIONS' && APP_ORIGINS.includes(request.headers.get('Origin') || '');
+      if (preflight || request.headers.has('X-App-Key')) return appGate(request, env, () => routeRequest(request, env, ctx));
+    }
+    return routeRequest(request, env, ctx);
   },
   async scheduled(event, env, ctx) {
     ctx.waitUntil(runAgent('weeklyAnalyst', weeklyDigest, makeCtx({ env })));
