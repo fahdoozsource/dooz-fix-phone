@@ -20,6 +20,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;800&display=swap" rel="stylesheet">
+<script src="/i18n.js?v=1"></script>
 <style>
   :root {
     --bg: #070b1a;
@@ -268,6 +269,10 @@ body.chatting .site-foot { display: none; }
 .voice-field { margin-top: 6px; font-size: 13.5px; color: var(--cyan); }
 .voice-wait .dots i { background: #06101f; }
 .usage-hint { text-align: center; margin: 10px 0 0; font-size: 13px; color: var(--muted); line-height: 1.7; }
+/* مفيش تمرير بالعرض حتى لو إعلان حط عنصر عريض */
+html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
+#ownerBadge { text-align: center; font-size: 12px; margin: 4px 0; color: var(--cyan); }
+#ownerBadge.bad { color: var(--amber); }
 </style>
 <link rel="preconnect" href="https://bauval.org">
 <link rel="preload" as="script" href="https://bauval.org/14/83af3d5007816fb53d952ad148589086">
@@ -443,14 +448,31 @@ body.chatting .site-foot { display: none; }
   /* وضع صاحب الموقع: الرابط ?owner=المفتاح بيتحفظ هنا ويتشال من العنوان */
   try {
     const q = new URLSearchParams(location.search);
-    if (q.get('owner')) {
-      localStorage.setItem('dfp_owner_v1', JSON.stringify(q.get('owner')));
+    // بنقرأ المفتاح من العنوان نفسه عشان «+» ما تتحولش لمسافة
+    const raw = location.search.match(/[?&]owner=([^&]*)/);
+    if (raw && raw[1]) {
+      let val = raw[1];
+      try { val = decodeURIComponent(val); } catch (_) {}
+      if (val === 'off') localStorage.removeItem('dfp_owner_v1');
+      else localStorage.setItem('dfp_owner_v1', JSON.stringify(val.trim()));
       q.delete('owner');
       history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
     }
   } catch (_) {}
   const OWNER_KEY = (() => { try { return JSON.parse(localStorage.getItem('dfp_owner_v1') || 'null') || ''; } catch (_) { return ''; } })();
   const IS_OWNER = !!OWNER_KEY;
+  const ownerHeaders = (h) => (IS_OWNER ? Object.assign({ 'X-Owner-Key': encodeURIComponent(OWNER_KEY) }, h) : h);
+  /* علامة صغيرة تأكد لصاحب الموقع إن المفتاح مطابق (ما بتظهرش لأي حد تاني) */
+  if (IS_OWNER) {
+    fetch('/api/owner-check', { headers: ownerHeaders({}) }).then((r) => r.json()).then((j) => {
+      if (typeof j.match !== 'boolean') return;
+      const d = document.createElement('div');
+      d.id = 'ownerBadge';
+      if (!j.match) d.className = 'bad';
+      d.textContent = j.match ? 'وضع صاحب الموقع شغال ✓' : 'مفتاح صاحب الموقع مش مطابق للسر في Cloudflare ⚠️';
+      document.querySelector('.head').appendChild(d);
+    }).catch(() => {});
+  }
   const REC_MAX_MS = 60000;
   const OTHER_BRAND = 'مش لاقي جهازك؟';
   const OTHER_MODEL = 'موديل آخر';
@@ -596,6 +618,7 @@ body.chatting .site-foot { display: none; }
   let lastBotReply = '';
   let learn = null;      // حالة التعلّم اللي بيرجعها السيرفر (من غير بيانات شخصية)
   let errEl = null;
+  let SESS = '';         // توكن الجلسة الموقّع من السيرفر (بيثبت إن الحد اليومي اتحسب مرة)
   let sid = 0;           // رقم الجلسة: أي رد متأخر من جلسة قديمة بيتتجاهل
   let solvedSent = false;
 
@@ -624,8 +647,8 @@ body.chatting .site-foot { display: none; }
   let thinkTimer = null;
 
   // الرسالتين الثابتتين بيظهروا فورًا في أول رد (نفس نص src/strings.js)، والتشخيص ييجي بعدهم
-  const WELCOME = 'وعليكم السلام ورحمة الله وبركاته، أهلًا بك في ورشة «دوز فيكس فون»\n(لتشخيص مشاكل وأعطال الهواتف).';
-  const INTRO = 'دي كل المشاكل المحتملة اللي ممكن تكون سبب العطل، تابع معايا خطوة بخطوة، وإن شاء الله مشكلتك هتتحل.';
+  const WELCOME = EN ? 'Hello, and welcome to the «DOOZ FIX PHONE» workshop\n(phone problem and fault diagnosis).' : 'وعليكم السلام ورحمة الله وبركاته، أهلًا بك في ورشة «دوز فيكس فون»\n(لتشخيص مشاكل وأعطال الهواتف).';
+  const INTRO = EN ? 'Here are all the likely causes of the fault. Follow along step by step, and hopefully your problem gets solved.' : 'دي كل المشاكل المحتملة اللي ممكن تكون سبب العطل، تابع معايا خطوة بخطوة، وإن شاء الله مشكلتك هتتحل.';
   let greetEl = null;
 
   function showGreeting() {
@@ -769,7 +792,7 @@ body.chatting .site-foot { display: none; }
     clearActive(); updateUsageHint();
     cancelRec();
     hideThinking();
-    info = {}; messages = []; pendingImage = null; followups = 0;
+    info = {}; messages = []; pendingImage = null; followups = 0; SESS = '';
     lastBotReply = ''; learn = null; errEl = null; solvedSent = false;
     logEl.innerHTML = ''; textEl.value = '';
     previewBox.style.display = 'none'; counterEl.style.display = 'none';
@@ -839,19 +862,20 @@ body.chatting .site-foot { display: none; }
   /* ===== الاتصال بالسيرفر + رسائل خطأ واضحة (البند 16) ===== */
   async function askDiagnose(payload) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 60000);
+    const timer = setTimeout(() => ctrl.abort(), 75000);
     try {
       const res = await fetch('/api/diagnose', {
         method: 'POST',
-        headers: IS_OWNER ? { 'Content-Type': 'application/json', 'X-Owner-Key': OWNER_KEY } : { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        headers: ownerHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(Object.assign(EN ? { lang: 'en' } : {}, payload, SESS ? { sess: SESS } : {})),
         signal: ctrl.signal
       });
       let j = null;
       try { j = await res.json(); } catch (_) { j = null; }
       if (!j) return { error: 'السيرفر رد بشكل غير متوقع.', code: 'bad-response-' + res.status, retry: true };
       if (j.code === 'limit' && j.until) { lsSet(BLOCK_KEY, j.until); updateUsageHint(); }
-      if (j.error) return { error: j.error, code: j.code || ('http-' + res.status), retry: j.retry !== false };
+      if (j.error) return { error: EN ? errText(j) : j.error, code: j.code || ('http-' + res.status), retry: j.retry !== false };
+      if (typeof j.sess === 'string' && j.sess) SESS = j.sess;
       return { answer: j.answer, ended: j.ended, learn: j.learn };
     } catch (e) {
       if (e && e.name === 'AbortError') return { error: 'الرد اتأخر أكتر من المعتاد.', code: 'client-timeout', retry: true };
@@ -946,7 +970,9 @@ body.chatting .site-foot { display: none; }
     document.body.classList.add('chatting');
     window.dfpLoadAd('https://bauval.org/14/83af3d5007816fb53d952ad148589086');
     setTimeout(() => window.dfpLoadBanner('adBannerChatSlot'), 1500);
-    const first = 'السلام عليكم، معايا ' + info.brand + ' ' + info.model + '، والمشكلة: ' + faultEl.value + (info.desc ? '. ' + info.desc : '');
+    const first = EN
+      ? 'Hello, I have a ' + info.brand + ' ' + info.model + ', and the problem is: ' + T(faultEl.value) + (info.desc ? '. ' + info.desc : '')
+      : 'السلام عليكم، معايا ' + info.brand + ' ' + info.model + '، والمشكلة: ' + faultEl.value + (info.desc ? '. ' + info.desc : '');
     messages.push({ role: 'user', text: first });
     recordStart(); saveActive();
     addMsg(first, 'me');
@@ -956,7 +982,7 @@ body.chatting .site-foot { display: none; }
   // إرسال رسالة (كتابة أو صوت) للوكيل
   function submitUser(t, image, fromVoice) {
     if ((!t && !image) || sendBtn.disabled || (!IS_OWNER && followups >= MAX_FOLLOWUPS)) return false;
-    const msg = { role: 'user', text: t || 'دي صورة المشكلة، حللي إيه العطل والحل.' };
+    const msg = { role: 'user', text: t || T('دي صورة المشكلة، حللي إيه العطل والحل.') };
     if (image) {
       msg.media = { data: image.data, mimeType: image.mimeType };
       addMsg(t, 'me', image.url);
@@ -991,7 +1017,7 @@ body.chatting .site-foot { display: none; }
   copyAllBtn.addEventListener('click', async () => {
   const parts = Array.from(logEl.querySelectorAll('.msg'))
     .filter(d => !d.classList.contains('thinking') && !d.classList.contains('err-msg'))
-    .map(d => (d.classList.contains('bot') ? 'الفني: ' : 'العميل: ') + d.innerText.trim());
+    .map(d => (d.classList.contains('bot') ? (EN ? 'Technician: ' : 'الفني: ') : (EN ? 'Customer: ' : 'العميل: ')) + d.innerText.trim());
   if (!parts.length) return;
   try {
     await navigator.clipboard.writeText(parts.join('\n\n'));
@@ -1112,7 +1138,7 @@ body.chatting .site-foot { display: none; }
   async function postAudio(audio, mimeType) {
     const res = await fetch('/api/transcribe', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: ownerHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ audio, mimeType })
     });
     return res.json();
@@ -1174,7 +1200,7 @@ body.chatting .site-foot { display: none; }
       done();
       if (mySid !== sid) return;
       if (j.error || !j.text) {
-        if (chat) addMsg((j && j.error) || 'معرفتش أحوّل الصوت لنص، جرّب تاني.', 'bot', null, true);
+        if (chat) addMsg((j && j.error && (EN ? errText(j) : j.error)) || T('معرفتش أحوّل الصوت لنص، جرّب تاني.'), 'bot', null, true);
         else flashMic(btn);
         return;
       }
@@ -1241,14 +1267,14 @@ body.chatting .site-foot { display: none; }
     try {
       const res = await fetch('/api/feedback', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: ownerHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(payload)
       });
       let data = {};
       try { data = await res.json(); } catch (_) {}
       if (!res.ok || data.error) {
         statusEl.className = 'status err';
-        statusEl.textContent = data.error && data.error !== 'تعذر الإرسال'
+        statusEl.textContent = !EN && data.error && data.error !== 'تعذر الإرسال'
           ? data.error
           : 'حصلت مشكلة في الإرسال، جرب تاني.';
         sendButton.disabled = false;
@@ -1324,7 +1350,7 @@ body.chatting .site-foot { display: none; }
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        signal, learn, solution: solution || '',
+        signal, learn, solution: solution || '', lang: EN ? 'en' : undefined,
         brand: info.brand, model: info.model, os: info.os, fault: info.fault
       })
     }).then(r => r.json()).then(j => { if (j && j.learn) learn = j.learn; }).catch(() => {});
@@ -1428,7 +1454,7 @@ body.chatting .site-foot { display: none; }
     if (!el) return;
     const n = diagnosesLeft();
     if (n <= 0) { el.textContent = limitMessage(); return; }
-    if (setupMsg.textContent.indexOf('خلصت التشخيصات') === 0) setupMsg.textContent = '';
+    if (/^(خلصت التشخيصات|You've used)/.test(setupMsg.textContent)) setupMsg.textContent = '';
     if (n >= MAX_DIAG) { el.textContent = ''; return; }
     el.textContent = 'باقي لك ' + (n === 1 ? 'تشخيص واحد' : n === 2 ? 'تشخيصين' : n + ' تشخيصات') + ' (بتتجدد كل 24 ساعة)';
   }
@@ -1444,7 +1470,7 @@ body.chatting .site-foot { display: none; }
   function restoreActive() {
     const a = lsGet(ACTIVE_KEY);
     if (!a || !a.info || !Array.isArray(a.messages) || !a.messages.length) return false;
-    if (Date.now() - (a.at || 0) > DAY_MS || (a.followups || 0) >= MAX_FOLLOWUPS) { clearActive(); return false; }
+    if (Date.now() - (a.at || 0) > DAY_MS || (!IS_OWNER && (a.followups || 0) >= MAX_FOLLOWUPS)) { clearActive(); return false; }
     info = a.info;
     messages = a.messages.map(m => ({ role: m.role === 'user' ? 'user' : 'model', text: String(m.text || '') }));
     followups = a.followups || 0;
@@ -1470,7 +1496,7 @@ body.chatting .site-foot { display: none; }
 
   /* ===== مشاركة الموقع ===== */
   async function shareSite(btn) {
-    const data = { title: 'DOOZ FIX PHONE', text: 'تشخيص عطل موبايلك بالعربي ومجانًا', url: location.origin + '/' };
+    const data = { title: 'DOOZ FIX PHONE', text: T('تشخيص عطل موبايلك بالعربي ومجانًا'), url: location.origin + '/' };
     const orig = btn.textContent;
     try {
       if (navigator.share) { await navigator.share(data); return; }
@@ -1478,7 +1504,7 @@ body.chatting .site-foot { display: none; }
       btn.textContent = 'تم نسخ الرابط ✓';
     } catch (e) {
       if (e && e.name === 'AbortError') return;
-      window.prompt('انسخ الرابط:', data.url);
+      window.prompt(T('انسخ الرابط:'), data.url);
     }
     setTimeout(function () { btn.textContent = orig; }, 2500);
   }

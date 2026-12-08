@@ -6,7 +6,8 @@ const RATE = {
   diagnose: { max: 40, windowMs: 60 * 60 * 1000 },
   voice: { max: 30, windowMs: 60 * 60 * 1000 },
   feedback: { max: 10, windowMs: 60 * 60 * 1000 },
-  outcome: { max: 20, windowMs: 60 * 60 * 1000 }
+  outcome: { max: 20, windowMs: 60 * 60 * 1000 },
+  ownercheck: { max: 10, windowMs: 60 * 60 * 1000 }
 };
 const hits = new Map();
 let lastSweep = 0;
@@ -58,3 +59,41 @@ export async function dailyQuota(env, ip) {
 }
 
 export const tooMany = () => jsonResponse({ error: 'استخدمت الخدمة كتير في وقت قصير. استنى شوية وجرّب تاني.', code: 'rate', retry: false }, 429);
+
+// ===== مقارنة آمنة من توقيت الهجمات الزمنية (Web Crypto): بنقارن HMAC للقيمتين بمفتاح عشوائي مش القيمتين نفسهم =====
+const enc = new TextEncoder();
+export async function safeEqual(a, b) {
+  const key = await crypto.subtle.importKey('raw', crypto.getRandomValues(new Uint8Array(32)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(String(a)));
+  return crypto.subtle.verify('HMAC', key, sig, enc.encode(String(b)));
+}
+
+// ===== توكن جلسة موقّع: بيثبت إن الجلسة دي عدّت الحد اليومي قبل كده (مفيش ثقة في اللي العميل بيقوله عن عدد رسايله) =====
+// الشكل: <انتهاء بالمللي ثانية>.<توقيع HMAC-SHA256 هيكس> مربوط بالـ IP. مفيش تخزين ولا كتابة KV.
+export const SESSION_TTL_MS = 3 * 60 * 60 * 1000;
+async function sessKey(cfg) {
+  const secret = String(cfg.GEMINI_API_KEY || '');
+  if (!secret) return null;
+  return crypto.subtle.importKey('raw', enc.encode('dfp-sess|' + secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+}
+const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+const unhex = (h) => (/^[0-9a-f]{64}$/.test(h) ? Uint8Array.from(h.match(/../g), (x) => parseInt(x, 16)) : null);
+
+export async function signSession(cfg, ip, ttlMs = SESSION_TTL_MS) {
+  const key = await sessKey(cfg);
+  if (!key) return '';
+  const exp = Date.now() + ttlMs;
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(exp + '|' + (ip || '')));
+  return exp + '.' + hex(sig);
+}
+
+export async function verifySession(cfg, ip, token) {
+  try {
+    const m = /^(\d{10,14})\.([0-9a-f]{64})$/.exec(String(token || ''));
+    if (!m || Number(m[1]) < Date.now()) return false;
+    const key = await sessKey(cfg);
+    const sig = unhex(m[2]);
+    if (!key || !sig) return false;
+    return await crypto.subtle.verify('HMAC', key, sig, enc.encode(m[1] + '|' + (ip || '')));
+  } catch (_) { return false; }
+}

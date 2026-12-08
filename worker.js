@@ -15,7 +15,7 @@ import { assembler } from './src/agents/assembler.js';
 import { handleFeedback, handleOutcome, handleTranscribe, handleTts, jsonResponse } from './src/api.js';
 import { weeklyUpdate, handleModels } from './src/weekly.js';
 import { weeklyDigest } from './src/agents/weekly-analyst.js';
-import { rateLimited, tooMany, dailyQuota } from './src/agents/watchdog.js';
+import { rateLimited, tooMany, dailyQuota, safeEqual, signSession, verifySession } from './src/agents/watchdog.js';
 import { researchPopular } from './src/agents/phone-researcher.js';
 
 const MAX_USER_MESSAGES = 6;
@@ -35,20 +35,44 @@ function buildConvo(rawMessages) {
 }
 const MAX_IMAGES_PER_SESSION = 5;
 
-// مفتاح صاحب الموقع (سر OWNER_KEY في Cloudflare): بيعدّي حدود التشخيصات والرسائل والصور
-function ownerKeyMatches(key, env) {
-  const k = String(key || '').trim();
-  const s = String(env.OWNER_KEY || env.OWNERCUSTOM_KEY || '').trim();
-  if (!s || k.length !== s.length) return false;
-  let d = 0;
-  for (let i = 0; i < s.length; i++) d |= k.charCodeAt(i) ^ s.charCodeAt(i);
-  return d === 0;
+// مفتاح صاحب الموقع: سر OWNERCUSTOM_KEY في Cloudflare هو الوحيد المعتمد، بيعدّي حدود التشخيصات والرسائل والصور
+async function ownerKeyMatches(key, cfg) {
+  let k = String(key || '').trim();
+  try { k = decodeURIComponent(k); } catch (_) {} // العميل بيبعته مشفّر عشان الهيدر يقبل أي حروف
+  const s = String(cfg.OWNERCUSTOM_KEY || '').trim();
+  if (!s || !k) return false;
+  return safeEqual(k, s);
 }
-function isOwnerRequest(request, env) {
-  return ownerKeyMatches(request.headers.get('X-Owner-Key'), env);
+function isOwnerRequest(request, cfg) {
+  return ownerKeyMatches(request.headers.get('X-Owner-Key'), cfg);
 }
 
-async function runDiagnose(data, env, ctx, ip, owner) {
+// قراءة JSON بحد أقصى للحجم (بيقطع القراءة نفسها، مش بس Content-Length اللي ممكن يتزوّر)
+const MAX_JSON_BODY = 8 * 1024 * 1024;
+async function readJsonLimited(request, max = MAX_JSON_BODY) {
+  const declared = Number(request.headers.get('Content-Length') || 0);
+  if (declared > max) throw Object.assign(new Error('too large'), { code: 'size' });
+  if (!request.body) return {};
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) { try { await reader.cancel(); } catch (_) {} throw Object.assign(new Error('too large'), { code: 'size' }); }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) { all.set(c, off); off += c.byteLength; }
+  return JSON.parse(new TextDecoder().decode(all));
+}
+const badBody = (e, msg) => (e && e.code === 'size'
+  ? jsonResponse({ error: 'الطلب كبير أوي', code: 'size', retry: false }, 413)
+  : jsonResponse({ error: msg || 'bad request', code: 'bad', retry: false }, 400));
+
+async function runDiagnose(data, env, ctx, ip, owner, opts = {}) {
   const lang = normLang(data.lang);
   const S = getStr(lang);
   const KEY = env.GEMINI_API_KEY;
@@ -117,7 +141,11 @@ async function runDiagnose(data, env, ctx, ip, owner) {
 
   const needPrices = intent.priceQuestion;
 
-  const quota = isFirstReply && !owner ? await dailyQuota(env, ip) : null;
+  // الحد اليومي: مفيش ثقة في عدد رسايل العميل. الجلسة محتاجة توكن موقّع من السيرفر (اتصدر بعد ما اتحسبت مرة).
+  // الأبليكيشن القديم (من غير sess) بيفضل على القاعدة القديمة لحد ما يبعت التوكن.
+  const hasSess = !owner && (await verifySession(env, ip, data.sess));
+  const needQuota = !owner && !hasSess && (opts.legacyQuota ? isFirstReply : true);
+  const quota = needQuota ? await dailyQuota(env, ip) : null;
   if (quota && quota.blocked) {
     return { error: S.dailyLimit, code: 'limit', retry: false, until: quota.until };
   }
@@ -175,7 +203,8 @@ async function runDiagnose(data, env, ctx, ip, owner) {
     learnOut = { fp: primary.id, o: null, c: false };
     bg(recordShown(env, brand, modelName, fault, primary));
   }
-  return { answer, ended, learn: learnOut || null };
+  const sess = owner ? '' : hasSess ? String(data.sess) : await signSession(env, ip);
+  return { answer, ended, learn: learnOut || null, sess };
 }
 
 // ===== بوابة الأبليكيشن =====
@@ -266,14 +295,15 @@ async function appDiagnose(d, env, ctx, ip) {
   const lang = appLang(d.language);
   const messages = appMessages(dev, d.history, lang);
   const out = await runDiagnose({
-    lang, brand: dev.brand, model: dev.model, fault: dev.faultCategory, desc: dev.faultDescription, os: '', messages
-  }, env, ctx, ip, false);
+    lang, brand: dev.brand, model: dev.model, fault: dev.faultCategory, desc: dev.faultDescription, os: '', messages,
+    sess: d.sessionId
+  }, env, ctx, ip, false, { legacyQuota: !d.sessionId });
   return { out, lang, userCount: messages.filter((m) => m.role === 'user').length };
 }
 
 async function handleAppChat(request, env, ctx) {
   let d = {};
-  try { d = await request.json(); } catch (_) { return jsonResponse({ error: 'bad request', code: 'bad' }, 400); }
+  try { d = await readJsonLimited(request); } catch (e) { return badBody(e); }
   let r;
   try { r = await appDiagnose(d, env, ctx, request.headers.get('CF-Connecting-IP')); }
   catch (e) { console.log('[app/chat] error:', e && e.message); return jsonResponse(errOut('unknown', appLang(d.language)), 502); }
@@ -287,13 +317,14 @@ async function handleAppChat(request, env, ctx) {
     confidence: Math.min(92, 55 + 12 * Math.max(0, userCount - 1)),
     readyForPlan: true,
     matchedFixIds: [],
-    ended: !!out.ended
+    ended: !!out.ended,
+    sessionId: out.sess || ''
   });
 }
 
 async function handleAppPlan(request, env, ctx) {
   let d = {};
-  try { d = await request.json(); } catch (_) { return jsonResponse({ error: 'bad request', code: 'bad' }, 400); }
+  try { d = await readJsonLimited(request); } catch (e) { return badBody(e); }
   const lang = appLang(d.language);
   const S = getStr(lang);
   const dev = d.device || {};
@@ -335,17 +366,18 @@ async function routeRequest(request, env, ctx) {
     const url = new URL(request.url);
     const post = (fn) => (request.method !== 'POST' ? jsonResponse({ error: 'Method not allowed' }, 405) : fn());
 
-    // فحص مفتاح صاحب الموقع: /api/owner-check?k=المفتاح  (بيرجّع هل السر متضاف وهل المفتاح مطابق)
+    // فحص مفتاح صاحب الموقع: المفتاح في الهيدر X-Owner-Key بس (مش في الرابط)، ومحدود بالمعدّل، ومش بيكشف هل السر متضاف
     if (url.pathname === '/api/owner-check') {
-      return jsonResponse({ configured: !!String(env.OWNER_KEY || env.OWNERCUSTOM_KEY || '').trim(), match: ownerKeyMatches(url.searchParams.get('k'), env) });
+      if (rateLimited(request, 'ownercheck')) return tooMany();
+      return jsonResponse({ match: await isOwnerRequest(request, env) });
     }
 
     if (url.pathname === '/api/diagnose') {
       return post(async () => {
-        const owner = isOwnerRequest(request, env);
+        const owner = await isOwnerRequest(request, env);
         if (!owner && rateLimited(request, 'diagnose')) return tooMany();
         let data = {};
-        try { data = await request.json(); } catch (_) { return jsonResponse({ error: 'بيانات غير صحيحة', code: 'bad', retry: false }, 400); }
+        try { data = await readJsonLimited(request); } catch (e) { return badBody(e, 'بيانات غير صحيحة'); }
         let out;
         try {
           out = await runDiagnose(data, env, ctx, request.headers.get('CF-Connecting-IP'), owner);
