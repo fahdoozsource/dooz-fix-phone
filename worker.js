@@ -290,6 +290,9 @@ function parseAnswerProblems(answer, S) {
   return out;
 }
 
+// السيرفر بتاع الأبليكيشن بيبعت IP العميل الحقيقي في X-Client-IP (الراوتات دي محمية بـ X-App-Key)
+const appClientIp = (request) => String(request.headers.get('X-Client-IP') || '').trim().slice(0, 64) || request.headers.get('CF-Connecting-IP');
+
 async function appDiagnose(d, env, ctx, ip) {
   const dev = d.device && typeof d.device === 'object' ? d.device : {};
   const lang = appLang(d.language);
@@ -305,7 +308,7 @@ async function handleAppChat(request, env, ctx) {
   let d = {};
   try { d = await readJsonLimited(request); } catch (e) { return badBody(e); }
   let r;
-  try { r = await appDiagnose(d, env, ctx, request.headers.get('CF-Connecting-IP')); }
+  try { r = await appDiagnose(d, env, ctx, appClientIp(request)); }
   catch (e) { console.log('[app/chat] error:', e && e.message); return jsonResponse(errOut('unknown', appLang(d.language)), 502); }
   const { out, userCount } = r;
   if (out.error) return jsonResponse({ error: out.error, code: out.code, retry: out.retry }, out.code === 'limit' ? 429 : 502);
@@ -333,7 +336,7 @@ async function handleAppPlan(request, env, ctx) {
   let text = first ? first.text : '';
   if (!text) {
     let r;
-    try { r = await appDiagnose({ ...d, history: [] }, env, ctx, request.headers.get('CF-Connecting-IP')); }
+    try { r = await appDiagnose({ ...d, history: [] }, env, ctx, appClientIp(request)); }
     catch (e) { return jsonResponse(errOut('unknown', lang), 502); }
     if (r.out.error) return jsonResponse({ error: r.out.error, code: r.out.code }, r.out.code === 'limit' ? 429 : 502);
     text = r.out.answer || '';
