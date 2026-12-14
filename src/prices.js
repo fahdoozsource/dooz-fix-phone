@@ -84,20 +84,17 @@ export function formatPrices(r, S) {
   const lines = [];
   if (r.source !== 'سوق') { lines.push(note); lines.push(''); }
   lines.push(r.source === 'سوق' ? S.priceTitle : S.priceRoughTitle);
-  let lo = 0, hi = 0, items = 0;
+  let priced = 0;
   if (r.parts.size) {
     lines.push(S.partsLabel);
     for (const [name, vars] of r.parts) {
       for (const v of vars) lines.push((pt ? partEn(name) : name) + ' (' + (pt ? (pt[v.type] || v.type) : v.type) + '): ' + range(S, v.min, v.max));
-      lo += Math.min(...vars.map((v) => v.min));
-      hi += Math.max(...vars.map((v) => v.max));
-      items++;
+      priced++;
     }
   }
-  if (r.solder) { lines.push(S.solderLabel + ' ' + range(S, r.solder.min, r.solder.max)); lo += r.solder.min; hi += r.solder.max; items++; }
-  if (r.fit) { lines.push(S.fitLabel + ' ' + range(S, r.fit.min, r.fit.max)); lo += r.fit.min; hi += r.fit.max; items++; }
-  if (r.soft) { lines.push(S.softLabel + ' ' + range(S, r.soft.min, r.soft.max)); lo += r.soft.min; hi += r.soft.max; items++; }
-  lines.push(S.totalLabel + ' ' + range(S, lo, hi));
+  if (r.soft) { lines.push(S.softLabel + ' ' + range(S, r.soft.min, r.soft.max)); priced++; }
+  // لا مصنعية فك/تركيب ولا لحام ولا إجمالي: سعر القطعة (أو السوفت وير لو الفني نصح بيه) بس
+  if (!priced) return S.priceFail;
   if (r.source === 'سوق') lines.push(S.priceMarket);
   if (r.source === 'سوق' && r.sites && r.sites.length) lines.push((S.sourceWord || 'المصدر: ') + r.sites.join(pt ? ', ' : '، '));
   return lines.join('\n');

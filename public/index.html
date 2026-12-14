@@ -447,21 +447,18 @@ html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
 <script src="phones.js"></script>
 <script>
   const MAX_FOLLOWUPS = 5;
-  /* وضع صاحب الموقع: الرابط ?owner=المفتاح بيتحفظ هنا ويتشال من العنوان */
-  try {
-    const q = new URLSearchParams(location.search);
+  /* وضع صاحب الموقع: بيشتغل بس لما الرابط فيه ?owner=المفتاح (نفس قيمة OWNERCUSTOM_KEY).
+     مفيش تخزين: لو شلت المفتاح من الرابط الموقع يرجع زي أي عميل. والسيرفر هو اللي بيتأكد من المفتاح. */
+  const OWNER_KEY = (() => {
+    try { localStorage.removeItem('dfp_owner_v1'); } catch (_) {} // مفتاح قديم متخزّن من النسخة السابقة
     // بنقرأ المفتاح من العنوان نفسه عشان «+» ما تتحولش لمسافة
     const raw = location.search.match(/[?&]owner=([^&]*)/);
-    if (raw && raw[1]) {
-      let val = raw[1];
-      try { val = decodeURIComponent(val); } catch (_) {}
-      if (val === 'off') localStorage.removeItem('dfp_owner_v1');
-      else localStorage.setItem('dfp_owner_v1', JSON.stringify(val.trim()));
-      q.delete('owner');
-      history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
-    }
-  } catch (_) {}
-  const OWNER_KEY = (() => { try { return JSON.parse(localStorage.getItem('dfp_owner_v1') || 'null') || ''; } catch (_) { return ''; } })();
+    if (!raw || !raw[1]) return '';
+    let val = raw[1];
+    try { val = decodeURIComponent(val); } catch (_) {}
+    val = val.trim();
+    return val === 'off' ? '' : val;
+  })();
   const IS_OWNER = !!OWNER_KEY;
   const ownerHeaders = (h) => (IS_OWNER ? Object.assign({ 'X-Owner-Key': encodeURIComponent(OWNER_KEY) }, h) : h);
   /* علامة صغيرة تأكد لصاحب الموقع إن المفتاح مطابق (ما بتظهرش لأي حد تاني) */
