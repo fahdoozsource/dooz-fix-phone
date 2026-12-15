@@ -94,12 +94,13 @@ export function formatPrices(r, S) {
       items++;
     }
   }
-  if (r.solder) { lines.push(S.solderLabel + ' ' + range(S, r.solder.min, r.solder.max)); lo += r.solder.min; hi += r.solder.max; items++; }
-  if (r.fit) { lines.push(S.fitLabel + ' ' + range(S, r.fit.min, r.fit.max)); lo += r.fit.min; hi += r.fit.max; items++; }
-  if (r.soft) { lines.push(S.softLabel + ' ' + range(S, r.soft.min, r.soft.max)); lo += r.soft.min; hi += r.soft.max; items++; }
-  lines.push(S.totalLabel + ' ' + range(S, lo, hi));
-  if (r.source === 'سوق') lines.push(S.priceMarket);
-  if (r.source === 'سوق' && r.sites && r.sites.length) lines.push((S.sourceWord || 'المصدر: ') + r.sites.join(pt ? ', ' : '، '));
+  // بنعرض سعر القطعة بس. المصنعية واللحام والسوفت وير بتظهر بس لو مفيش قطعة أصلًا (عشان الرد ما يطلعش فاضي).
+  // الإجمالي وسطر "سعر السوق" وسطر المصدر اتشالوا بطلب صاحب الموقع.
+  if (!r.parts.size) {
+    if (r.solder) lines.push(S.solderLabel + ' ' + range(S, r.solder.min, r.solder.max));
+    if (r.fit) lines.push(S.fitLabel + ' ' + range(S, r.fit.min, r.fit.max));
+    if (r.soft) lines.push(S.softLabel + ' ' + range(S, r.soft.min, r.soft.max));
+  }
   return lines.join('\n');
 }
 
