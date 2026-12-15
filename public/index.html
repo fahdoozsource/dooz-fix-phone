@@ -274,10 +274,6 @@ html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
 #ownerBadge { text-align: center; font-size: 12px; margin: 4px 0; color: var(--cyan); }
 #ownerBadge.bad { color: var(--amber); }
 </style>
-<link rel="preconnect" href="https://bauval.org">
-<link rel="preload" as="script" href="https://bauval.org/14/83af3d5007816fb53d952ad148589086">
-<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2182537012353158"
-     crossorigin="anonymous"></script>
 </head>
 <body>
 
@@ -308,7 +304,6 @@ html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
     <select id="model"></select>
 
     <div id="modelCard">
-      <div id="adBanner"><small>إعلان</small><div class="ad-slot" id="adBannerSlot"></div></div>
       <div class="phones" id="phoneArt"></div>
       <div class="info"><b id="modelName"></b><span id="brandName"></span></div>
     </div>
@@ -364,9 +359,7 @@ html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
       <h3>خلصت المحادثة</h3>
       <p>لو لسه محتاج مساعدة، ابدأ مشكلة جديدة.</p>
       <button id="restart" type="button">ابدأ من جديد</button>
-      <a class="ad-card" href="https://uplcm.com/4/12424407" target="_blank" rel="sponsored noopener nofollow"><small>إعلان</small><span>عروض ومحتوى مُموَّل قد يهمك</span></a>
     </div>
-    <div id="adBannerChat"><small>إعلان</small><div class="ad-slot" id="adBannerChatSlot"></div></div>
     <input id="file" type="file" accept="image/*" style="display:none">
   </div>
 </div>
@@ -719,74 +712,12 @@ html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
     loadAdsOnce();
   }
 
-  /* إعلانات: كل إعلان بيتحمل مرة واحدة بس في الصفحة */
-  const AD_POP = 'https://abscloud.org/1/874ff09aab22bd38d4efee2c09fc7743';
-  const adsDone = {};
-  window.dfpLoadAd = function (src) {
-    if (adsDone[src]) return;
-    adsDone[src] = true;
-    const s = document.createElement('script');
-    s.async = true; s.src = src; s.setAttribute('data-cfasync', 'false');
-    document.body.appendChild(s);
-  };
-  /* بعد ما المحادثة تخلص: الـPopunder بس (الـSocial Bar بيظهر من أول المحادثة) */
-  function loadAdsOnce() {
-    setTimeout(() => {
-      window.dfpLoadAd(AD_POP);
-      window.dfpReshowSocial();
-    }, 2500);
-  }
-
-  /* بانر 320x50 فوق صورة التليفون في شاشة الإعداد: بيتحمل مرة واحدة بعد ما الصفحة تهدى */
-  function loadBanner(slotId) {
-    const slot = document.getElementById(slotId);
-    if (!slot || slot.dataset.loaded) return;
-    slot.dataset.loaded = '1';
-    window.atOptions = { key: '196795a9edf59a24f5c621680fe85446', format: 'iframe', height: 50, width: 320, params: {} };
-    const s = document.createElement('script');
-    s.setAttribute('data-cfasync', 'false');
-    s.src = 'https://bauval.org/22/196795a9edf59a24f5c621680fe85446';
-    slot.appendChild(s);
-  }
-  /* الـSocial Bar: فوراً أول ما السكربت يشتغل، من غير ما نستنى load */
-  window.dfpLoadAd('https://bauval.org/14/83af3d5007816fb53d952ad148589086');
-  window.dfpLoadBanner = loadBanner;
-  /* لما المحادثة تخلص: نعيد إظهار الـSocial Bar من فوق (لو الشبكة سمحت) */
-  window.dfpReshowSocial = function () {
-    const s = document.createElement('script');
-    s.async = true; s.setAttribute('data-cfasync', 'false');
-    s.src = 'https://bauval.org/14/83af3d5007816fb53d952ad148589086';
-    document.body.appendChild(s);
-  };
-  /* إعلان رابط مباشر: أول ضغطة في أي مكان بالموقع، وكمان على أزرار معينة. كل مكان مرة واحدة في الجلسة */
-  document.addEventListener('click', (ev) => {
-    const el = ev.target && ev.target.closest ? ev.target.closest('a,button') : null;
-    if (el && el.classList && el.classList.contains('ad-card')) return;
-    const ids = ['backBtn', 'copyAll', 'start', 'restart'];
-    const specific = el && ids.indexOf(el.id) >= 0 ? el.id : null;
-    const once = (key) => {
-      try {
-        if (sessionStorage.getItem('dfp_ad2_' + key)) return false;
-        sessionStorage.setItem('dfp_ad2_' + key, '1');
-      } catch (_) {}
-      return true;
-    };
-    let open = false;
-    if (specific) {
-      open = once(specific);
-    } else {
-      /* الضغطة العامة: بتتعدّ، والإعلان بيفتح عند الضغطة التانية بس (مرة واحدة في الجلسة) */
-      let n = 0;
-      try { n = parseInt(sessionStorage.getItem('dfp_tapcount') || '0', 10) + 1; sessionStorage.setItem('dfp_tapcount', String(n)); } catch (_) {}
-      if (n === 2) open = once('first');
-    }
-    if (open) window.open('https://uplcm.com/4/12424407', '_blank', 'noopener');
-  }, true);
-  window.addEventListener('load', () => {
-    setTimeout(() => loadBanner('adBannerSlot'), 1200);
-    setTimeout(() => window.dfpLoadAd('https://bauval.org/21/c8643045d99f6681c1ce975a99f56986'), 3000);
-  });
-
+  /* الإعلانات متوقفة مؤقتًا عشان جوجل يفهرس الموقع. الكود القديم موجود في git قبل الـ commit ده
+     (ترجّعه بـ git revert). الدوال دي فاضية عشان باقي الكود ما يتكسرش. */
+  function loadAdsOnce() {}
+  window.dfpLoadAd = function () {};
+  window.dfpLoadBanner = function () {};
+  window.dfpReshowSocial = function () {};
 
   /* ===== بند 17: اختيار جهاز تاني من جوه الشات من غير ريفرش ===== */
   function resetToSetup() {
@@ -970,8 +901,6 @@ html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
     document.getElementById('setup').style.display = 'none';
     document.getElementById('chat').style.display = 'flex';
     document.body.classList.add('chatting');
-    window.dfpLoadAd('https://bauval.org/14/83af3d5007816fb53d952ad148589086');
-    setTimeout(() => window.dfpLoadBanner('adBannerChatSlot'), 1500);
     const first = EN
       ? 'Hello, I have a ' + info.brand + ' ' + info.model + ', and the problem is: ' + T(faultEl.value) + (info.desc ? '. ' + info.desc : '')
       : 'السلام عليكم، معايا ' + info.brand + ' ' + info.model + '، والمشكلة: ' + faultEl.value + (info.desc ? '. ' + info.desc : '');
@@ -1481,8 +1410,6 @@ html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
     document.getElementById('setup').style.display = 'none';
     document.getElementById('chat').style.display = 'flex';
     document.body.classList.add('chatting');
-    window.dfpLoadAd('https://bauval.org/14/83af3d5007816fb53d952ad148589086');
-    setTimeout(() => window.dfpLoadBanner('adBannerChatSlot'), 1500);
     a.messages.forEach(m => addMsg((m.img ? '📷 ' : '') + String(m.text || ''), m.role === 'user' ? 'me' : 'bot'));
     const lastModel = messages.filter(m => m.role === 'model').pop();
     if (lastModel) { lastBotReply = lastModel.text; showResultButtons(); }
