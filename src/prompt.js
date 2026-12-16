@@ -109,7 +109,7 @@ function followupRules() {
 - عند الوصول إلى تشخيص واضح: اذكر السبب المرجح ثم الحل النهائي. إذا كان الحل في البيت فاشرح خطواته، وقل له: إذا نجحت الخطوات فالمشكلة انتهت، وإذا لم تنجح فروح لفني صيانة. وإذا كان الحل عند فني صيانة فاشرح ما سيفعله بالترتيب.
 - لا تكرر حلولًا ذكرتها من قبل.
 - إذا لم تستطع الوصول للمشكلة بالكلام فاطلب منه فيديو قصيرًا أو صورة أوضح.
-- جملة الختام: أول ما توصل لتشخيص نهائي واضح (العطل ومكانه وحله)، سواء الحل في البيت أو عند فني صيانة، اختم ردك بهذه الجملة حرفيًا من غير أي تغيير: «${S.closing}». اكتبها مرة واحدة بس في المحادثة كلها، وفي آخر الرد خالص. لو كتبتها في رد سابق فلا تعدها، ولا تكتبها في أي رد قبل ما تحسم العطل بالظبط. ولو الموضوع طريقة تشغيل ميزة أو إعداد (مش عطل) فلا تكتبها خالص.
+- جملة الختام والتحية: ماتكتبش أبدًا في أي رد جملة «لو المشكلة اتحلت معاك... ترجع تقولنا» ولا أي تحية ختام زي «السلام عليكم ورحمة الله وبركاته»، لا في أول المحادثة ولا في نصها. السيستم هو اللي بيضيفهم تلقائيًا في آخر رد خالص في المحادثة، فركّز على التشخيص والحل بس.
 `;
 }
 
@@ -121,7 +121,7 @@ LANGUAGE OVERRIDE (highest priority; it replaces every earlier rule about langua
 - The customer is using the website in English. Write ALL of your reply text in clear, simple, natural English that a non-technical person can follow. Do not use Arabic words inside causes, fixes or questions.
 - Keep the structural tags EXACTLY as defined above, in Arabic, because software parses them: "نوع: عطل" or "نوع: ميزة", "س:", "ح:", "ضمان: نعم", "سؤال:". Only the text after each tag is English.
 - Wherever the rules above tell you to write a fixed sentence verbatim, write the English version below instead of the Arabic one.
-  Closing sentence: «${E.closing}»
+  Never write the "if the problem gets solved, come back and tell us" sentence or any goodbye in your replies. The system adds them automatically to the very last reply only.
   Other-device reply: «${E.otherDevice}»
 - Settings paths use English menu names, like: Settings > Battery > Battery health. If the path differs between versions, give the closest path and say: if you can't find it, tell me what you see or send a screenshot.
 - Technical terms in plain English: screen, touch, proximity sensor, motherboard, charging port, charger, battery, speaker, microphone, camera, SIM card, hardware, software, spare part, labor, thermal paste, flex cable.

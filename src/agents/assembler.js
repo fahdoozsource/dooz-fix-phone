@@ -46,6 +46,8 @@ export function assembler(ctx) {
     answer = answer + '\n\n' + priceBlock;
   }
 
-  if (ended) answer = answer + '\n\n' + S.farewell;
+  // جملة الختام والتحية بيحطّها السيستم في آخر رد بس (لو الموديل كتبها بالغلط في رد عادي بنشيلها)
+  if (S.closing) answer = answer.split(S.closing).join('').replace(/\n{3,}/g, '\n\n').trim();
+  if (ended) answer = answer + '\n\n' + S.closing + '\n\n' + S.farewell;
   return ok('assembler', { answer, primary });
 }

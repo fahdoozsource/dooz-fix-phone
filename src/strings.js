@@ -56,6 +56,7 @@ export const STR = {
     sourceWord: 'المصدر: ',
     partTypes: null,
     ended: 'انتهت المحادثة.',
+    endedHint: 'ابدأ تشخيصًا جديدًا لو محتاج.',
     imgLimit: 'وصلت إلى الحد الأقصى للصور في هذه الجلسة. أكمل وصف المشكلة بالكلام، أو ابدأ تشخيصًا جديدًا.',
     err: {
       timeout: 'الرد اتأخر أكتر من المعتاد.',
@@ -106,6 +107,7 @@ STR.en = {
   sourceWord: 'Source: ',
   partTypes: { 'أصلي': 'Original', 'خلع': 'Used genuine (pulled)', 'هاي كوبي': 'High-grade copy', 'كوبي': 'Standard copy' },
   ended: 'The conversation has ended.',
+  endedHint: 'Start a new diagnosis if you need to.',
   imgLimit: 'You reached the maximum number of images in this session. Continue describing the problem in words, or start a new diagnosis.',
   err: {
     timeout: 'The reply took longer than usual.',
