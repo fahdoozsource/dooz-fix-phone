@@ -10,6 +10,17 @@
   }
   var EN = lang === 'en';
   var D = {
+ "الاقتراحات والشكاوي": "Suggestions and complaints",
+ "💡 الاقتراحات والشكاوي": "💡 Suggestions and complaints",
+ "روابط الموقع": "Site links",
+ "تم ✓": "Done ✓",
+ "اسمع": "Listen",
+ "إيقاف": "Stop",
+ "اكتب نوع الهاتف أو الموديل، أو اكتبه في خانة شرح المشكلة.": "Write the phone type or model, or write it in the problem description box.",
+ "اتحلت": "Solved",
+ "بحوّل صوتك لنص...": "Converting your voice to text...",
+ "معرفتش أشغّل الصوت دلوقتي، جرّب تاني.": "Couldn't play the audio right now, try again.",
+ "هاتف آخر": "Other phone",
  "لتشخيص مشاكل وأعطال الهواتف": "Phone problem and fault diagnosis",
  "اشرح مشكلة موبايلك واعرف السبب والحل في دقايق": "Describe your phone problem and learn the cause and fix in minutes",
  "الماركة": "Brand",
@@ -195,6 +206,8 @@
 };
   // نصوص فيها أرقام متغيرة
   var P = [
+    [/^الفني بيحلل حالتك بالتفصيل\.\.\. الرد متوقع خلال حوالي (\d+) ثانية$/, function (m) { return 'The technician is analyzing your case in detail... expected reply in about ' + m[1] + ' seconds'; }],
+    [/^الفني بيراجع ردك\.\.\. الرد متوقع خلال حوالي (\d+) ثانية$/, function (m) { return 'The technician is reviewing your reply... expected reply in about ' + m[1] + ' seconds'; }],
     [/^باقي لك (\d+) رسائل$/, function (m) { return m[1] + ' messages left'; }],
     [/^لسه بيجهز الرد\.\.\. عدّى (\d+) ثانية، استنى شوية$/, function (m) { return 'Still preparing the reply... ' + m[1] + ' seconds so far, please wait'; }],
     [/^خلصت التشخيصات المتاحة ليك خلال آخر 24 ساعة\. تشخيص جديد بعد (.+)$/, function (m) { return "You've used all diagnoses for the last 24 hours. New diagnosis in " + m[1]; }],
