@@ -306,7 +306,7 @@ async function appDiagnose(d, env, ctx, ip) {
   const lang = appLang(d.language);
   const messages = appMessages(dev, d.history, lang);
   const out = await runDiagnose({
-    lang, brand: dev.brand, model: dev.model, fault: dev.faultCategory, desc: dev.faultDescription, os: '', messages,
+    lang, brand: dev.brand, model: dev.model, fault: dev.faultCategory, desc: dev.faultDescription, os: '', messages, learn: d.learn,
     sess: d.sessionId
   }, env, ctx, ip, false, { legacyQuota: !d.sessionId });
   return { out, lang, userCount: messages.filter((m) => m.role === 'user').length };
@@ -329,7 +329,8 @@ async function handleAppChat(request, env, ctx) {
     readyForPlan: true,
     matchedFixIds: [],
     ended: !!out.ended,
-    sessionId: out.sess || ''
+    sessionId: out.sess || '',
+    learn: out.learn || null
   });
 }
 
