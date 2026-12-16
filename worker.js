@@ -100,8 +100,10 @@ async function runDiagnose(data, env, ctx, ip, owner, opts = {}) {
   const userMessages = rawMessages.filter((m) => m && m.role === 'user');
   const userCount = userMessages.length;
 
-  if (!owner && userCount > MAX_USER_MESSAGES) {
-    return { answer: S.ended + '\n' + S.farewell, ended: true, learn: learnIn };
+  // رسالة نتيجة الفحص المباشر اللي التطبيق بيبعتها تلقائيًا (auto) مبتتحسبش من حد الرسائل (واحدة بس مجانًا)
+  const capCount = userCount - Math.min(userMessages.filter((m) => m.auto === true).length, 1);
+  if (!owner && capCount > MAX_USER_MESSAGES) {
+    return { answer: S.ended + (S.endedHint ? ' ' + S.endedHint : ''), ended: true, learn: learnIn };
   }
 
   let imageCount = 0;
@@ -109,7 +111,7 @@ async function runDiagnose(data, env, ctx, ip, owner, opts = {}) {
   if (!owner && imageCount > MAX_IMAGES_PER_SESSION) return { answer: S.imgLimit, ended: false, learn: learnIn };
 
   const isFirstReply = userCount <= 1;
-  const ended = !owner && userCount >= MAX_USER_MESSAGES;
+  const ended = !owner && capCount >= MAX_USER_MESSAGES;
 
   const lastUser = userMessages[userMessages.length - 1];
   const lastHasImage = !!(lastUser && lastUser.media && lastUser.media.data);
@@ -181,7 +183,7 @@ async function runDiagnose(data, env, ctx, ip, owner, opts = {}) {
   if (diagnosis.status !== STATUS.OK) {
     // سؤال سعر والفني وقع لكن الأسعار جت: نرد بالسعر بدل رسالة الخطأ
     const p = !isFirstReply && prices && prices.status === STATUS.OK ? prices.data : null;
-    if (p && !p.noPrice) return { answer: formatPrices(p, S) + (ended ? '\n\n' + S.farewell : ''), ended, learn: learnOut || null };
+    if (p && !p.noPrice) return { answer: formatPrices(p, S) + (ended ? '\n\n' + S.closing + '\n\n' + S.farewell : ''), ended, learn: learnOut || null };
     return errOut((diagnosis.data && diagnosis.data.code) || 'unknown', lang);
   }
 
@@ -266,7 +268,7 @@ function appMessages(dev, history, lang) {
   const msgs = [{ role: 'user', text: appFirstUserText(dev, lang) }];
   for (const m of Array.isArray(history) ? history.slice(-30) : []) {
     if (!m || typeof m.text !== 'string' || !m.text.trim()) continue;
-    msgs.push({ role: m.role === 'agent' ? 'bot' : 'user', text: m.text.slice(0, 2000) });
+    msgs.push({ role: m.role === 'agent' ? 'bot' : 'user', text: m.text.slice(0, 2000), auto: m.auto === true });
   }
   return msgs;
 }
