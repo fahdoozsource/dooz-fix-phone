@@ -290,15 +290,23 @@ function parseAnswerProblems(answer, S) {
   return out;
 }
 
-// السيرفر بتاع الأبليكيشن بيبعت IP العميل الحقيقي في X-Client-IP (الراوتات دي محمية بـ X-App-Key)
-const appClientIp = (request) => String(request.headers.get('X-Client-IP') || '').trim().slice(0, 64) || request.headers.get('CF-Connecting-IP');
+// IP العميل في طلبات الأبليكيشن. مفتاح التطبيق (X-App-Key) موجود جوه الـ APK وأي حد يستخرجه، فـ X-Client-IP مينفعش يتصدّق منه
+// (كان بيسمح بتخطي الحد اليومي بـ IP مزوّر). بنصدّقه بس لو معاه X-App-Server-Key مطابق للسر APP_SERVER_KEY (سيرفر وسيط بتاعك).
+// الأبليكيشن (APK) بيكلم الـ Worker مباشرة، فبيتحسب بالـ IP الحقيقي من Cloudflare.
+async function appClientIp(request, env) {
+  const real = request.headers.get('CF-Connecting-IP');
+  const fwd = String(request.headers.get('X-Client-IP') || '').trim().slice(0, 64);
+  const srv = String(env.APP_SERVER_KEY || '').trim();
+  if (fwd && srv && (await safeEqual(request.headers.get('X-App-Server-Key') || '', srv))) return fwd;
+  return real;
+}
 
 async function appDiagnose(d, env, ctx, ip) {
   const dev = d.device && typeof d.device === 'object' ? d.device : {};
   const lang = appLang(d.language);
   const messages = appMessages(dev, d.history, lang);
   const out = await runDiagnose({
-    lang, brand: dev.brand, model: dev.model, fault: dev.faultCategory, desc: dev.faultDescription, os: '', messages,
+    lang, brand: dev.brand, model: dev.model, fault: dev.faultCategory, desc: dev.faultDescription, os: '', messages, learn: d.learn,
     sess: d.sessionId
   }, env, ctx, ip, false, { legacyQuota: !d.sessionId });
   return { out, lang, userCount: messages.filter((m) => m.role === 'user').length };
@@ -308,7 +316,7 @@ async function handleAppChat(request, env, ctx) {
   let d = {};
   try { d = await readJsonLimited(request); } catch (e) { return badBody(e); }
   let r;
-  try { r = await appDiagnose(d, env, ctx, appClientIp(request)); }
+  try { r = await appDiagnose(d, env, ctx, await appClientIp(request, env)); }
   catch (e) { console.log('[app/chat] error:', e && e.message); return jsonResponse(errOut('unknown', appLang(d.language)), 502); }
   const { out, userCount } = r;
   if (out.error) return jsonResponse({ error: out.error, code: out.code, retry: out.retry }, out.code === 'limit' ? 429 : 502);
@@ -321,7 +329,8 @@ async function handleAppChat(request, env, ctx) {
     readyForPlan: true,
     matchedFixIds: [],
     ended: !!out.ended,
-    sessionId: out.sess || ''
+    sessionId: out.sess || '',
+    learn: out.learn || null
   });
 }
 
@@ -336,7 +345,7 @@ async function handleAppPlan(request, env, ctx) {
   let text = first ? first.text : '';
   if (!text) {
     let r;
-    try { r = await appDiagnose({ ...d, history: [] }, env, ctx, appClientIp(request)); }
+    try { r = await appDiagnose({ ...d, history: [] }, env, ctx, await appClientIp(request, env)); }
     catch (e) { return jsonResponse(errOut('unknown', lang), 502); }
     if (r.out.error) return jsonResponse({ error: r.out.error, code: r.out.code }, r.out.code === 'limit' ? 429 : 502);
     text = r.out.answer || '';

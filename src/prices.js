@@ -92,11 +92,9 @@ export function formatPrices(r, S) {
       priced++;
     }
   }
-  if (r.soft) { lines.push(S.softLabel + ' ' + range(S, r.soft.min, r.soft.max)); priced++; }
-  // لا مصنعية فك/تركيب ولا لحام ولا إجمالي: سعر القطعة (أو السوفت وير لو الفني نصح بيه) بس
+  // بنعرض سعر القطعة بس. السوفت وير يظهر بس لو مفيش قطعة مسعّرة. مفيش مصنعية ولا لحام ولا إجمالي ولا سطر سوق ولا مصدر.
+  if (!priced && r.soft) { lines.push(S.softLabel + ' ' + range(S, r.soft.min, r.soft.max)); priced++; }
   if (!priced) return S.priceFail;
-  if (r.source === 'سوق') lines.push(S.priceMarket);
-  if (r.source === 'سوق' && r.sites && r.sites.length) lines.push((S.sourceWord || 'المصدر: ') + r.sites.join(pt ? ', ' : '، '));
   return lines.join('\n');
 }
 

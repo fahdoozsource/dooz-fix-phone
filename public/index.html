@@ -263,8 +263,6 @@ html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
 #ownerBadge { text-align: center; font-size: 12px; margin: 4px 0; color: var(--cyan); }
 #ownerBadge.bad { color: var(--amber); }
 </style>
-<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2182537012353158"
-     crossorigin="anonymous"></script>
 </head>
 <body>
 
@@ -697,6 +695,13 @@ html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
     endedEl.style.display = 'block';
     showResultButtons();
   }
+
+  /* الإعلانات متوقفة مؤقتًا عشان جوجل يفهرس الموقع. الكود القديم موجود في git قبل الـ commit ده
+     (ترجّعه بـ git revert). الدوال دي فاضية عشان باقي الكود ما يتكسرش. */
+  function loadAdsOnce() {}
+  window.dfpLoadAd = function () {};
+  window.dfpLoadBanner = function () {};
+  window.dfpReshowSocial = function () {};
 
   /* ===== بند 17: اختيار جهاز تاني من جوه الشات من غير ريفرش ===== */
   function resetToSetup() {
