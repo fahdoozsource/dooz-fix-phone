@@ -30,15 +30,40 @@ export function rateLimited(request, bucket) {
 
 // حد يومي أوسع للتشخيصات الجديدة بالـ IP (المتصفح حدّه 4، والـ IP ممكن يشاركه ناس كتير).
 // بيتخزن بصمة مشفرة للـ IP لمدة 24 ساعة. لو التخزين وقع، العميل بيعدّي.
+// الأولوية للـ Durable Object (عدّاد ذري ما يضيعش مع الطلبات المتزامنة)، وإلا KV القديم.
 export const IP_DAILY = 12;
 const DAY = 24 * 60 * 60 * 1000;
 
+async function quotaKey(env, ip) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ip + '|' + (env.GEMINI_API_KEY || '')));
+  return 'day:' + Array.from(new Uint8Array(buf).slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export async function dailyQuota(env, ip) {
   const open = { blocked: false, count: async () => {} };
-  if (!env.FEEDBACK || !ip) return open;
+  if (!ip) return open;
+
+  // العدّاد الذري في Durable Object (لو الـ binding متضاف في wrangler)
+  if (env.QUOTA) {
+    try {
+      const stub = env.QUOTA.get(env.QUOTA.idFromName(await quotaKey(env, ip)));
+      const st = await (await stub.fetch('http://quota/status')).json();
+      if (st.blocked) return { blocked: true, until: st.until };
+      return {
+        blocked: false,
+        count: async () => {
+          try { await stub.fetch('http://quota/hit', { method: 'POST' }); }
+          catch (e) { console.log('[watchdog] quota-do:', e && e.message); }
+        }
+      };
+    } catch (e) {
+      console.log('[watchdog] quota-do fallback:', e && e.message); // نكمل على KV
+    }
+  }
+
+  if (!env.FEEDBACK) return open;
   try {
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ip + '|' + (env.GEMINI_API_KEY || '')));
-    const key = 'day:' + Array.from(new Uint8Array(buf).slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
+    const key = await quotaKey(env, ip);
     const now = Date.now();
     let v = await env.FEEDBACK.get(key, 'json');
     if (!v || !(v.until > now)) v = { n: 0, until: now + DAY };
@@ -70,9 +95,10 @@ export async function safeEqual(a, b) {
 
 // ===== توكن جلسة موقّع: بيثبت إن الجلسة دي عدّت الحد اليومي قبل كده (مفيش ثقة في اللي العميل بيقوله عن عدد رسايله) =====
 // الشكل: <انتهاء بالمللي ثانية>.<توقيع HMAC-SHA256 هيكس> مربوط بالـ IP. مفيش تخزين ولا كتابة KV.
+// السر المخصص SESSION_SECRET هو المعتمد (متفصل عن مفتاح الـ API)، ولو ناقص بيترجع لمفتاح Gemini للتوافق.
 export const SESSION_TTL_MS = 3 * 60 * 60 * 1000;
 async function sessKey(cfg) {
-  const secret = String(cfg.GEMINI_API_KEY || '');
+  const secret = String(cfg.SESSION_SECRET || cfg.GEMINI_API_KEY || '');
   if (!secret) return null;
   return crypto.subtle.importKey('raw', enc.encode('dfp-sess|' + secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 }

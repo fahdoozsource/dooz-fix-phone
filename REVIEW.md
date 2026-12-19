@@ -132,9 +132,35 @@
 
 ---
 
-## 7️⃣ خطة مقترحة للمرحلة الجاية (مرتبة)
-1. **الأمان أولًا:** `SESSION_SECRET` + هيدر بدل query + توحيد حدود الجسم (dooz-fix-phone)
-2. **العدّاد:** Durable Object للحد اليومي (بيوقف التسريب المالي)
+## 8️⃣ تحديثات ما بعد التقرير (جولة "كمل") ✅
+
+### dooz-fix-phone
+| الخطأ | الحالة |
+|---|---|
+| 💀 #2 عدّاد يومي بيتخطى بالتزامن | ✅ اتصلح — Durable Object جديد `QuotaDO` (عدّاد ذري لكل IP) في `src/quota-do.js` + binding في `wrangler.jsonc`. لو الـ binding ناقص بيترجع تلقائيًا لـ KV القديم (توافق كامل) |
+| 💀 #3 مفتاح API كمفتاح تشفير + في الـ URL | ✅ اتصلح — `SESSION_SECRET` مخصص (مع fallback للتوافق) في `watchdog.js`، والمفتاح راح للهيدر `x-goog-api-key` في `gemini.js` و`api.js` |
+| 🟠 #8 حدود الجسم مش متساوية | ✅ اتصلح — `readJsonLimited` اتنقل لـ `src/api.js` واتطبق على كل المسارات (feedback/outcome/transcribe/tts) مع `bodyError` موحد (413 للحجم الزايد) |
+| 🟠 #9 regex محدود | ⬜ موثّق — اكتشفه اختبار `detectSignal` |
+| 🟡 توثيق الأسرار | ✅ README اتحدّث بقائمة الأسرار والـ bindings كاملة |
+
+**إثباتات:** 30/30 اختبار ✅ — الموقع شغال محليًا بكل الصفحات 200 — طلب 12MB رجّع 413 ✅ — JSON وحش رجّع 400 ✅.
+
+### app-fix-phone
+| الخطأ | الحالة |
+|---|---|
+| 💀 #4 دخول جوجل مكسور في WebView | ✅ اتصلح جزئيًا — `signInWithPopup` بيرجع لـ `signInWithRedirect` تلقائيًا لو البيئة بتمنع الـ popup، مع `completeRedirectSignIn` لاستلام النتيجة، وعرض الخطأ للمستخدم في `KnowledgeScreen` بدل console.error. (الحل الكامل: إضافة `@capacitor-firebase/authentication` لاحقًا) |
+| 💀 #5 تعارض schema Firebase | ⬜ موثّق — محتاج قرار توحيد المصدر |
+| 💀 #6 CI هش | ⬜ موثّق — محتاج تغيير pipeline |
+| توثيق | ✅ README + .env.example اتعملوا |
+
+**إثباتات:** `tsc --noEmit` نظيف + `vite build` ناجح بعد كل التعديلات.
+
+---
+
+## 7️⃣ خطة المرحلة الجاية (الترتيب الأصلي — أول بندَين اتنفذوا في جولة "كمل")
+
+1. **الأمان أولًا:** `SESSION_SECRET` + هيدر بدل query + توحيد حدود الجسم (dooz-fix-phone) ✅
+2. **العدّاد:** Durable Object للحد اليومي (بيوقف التسريب المالي) ✅
 3. **التطبيق:** إصلاح Sign-In + توحيد schema Firebase + تقوية CI
 4. **الاختبارات:** توسيع التغطية لـ `parseAnswerProblems` والـ prompts pipeline
 5. **الدمج:** مراجعة الفروع المعلقة في app-fix-phone ودمج `real-diagnostics`

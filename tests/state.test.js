@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { sanitizeLearn, planOutcome, buildKbText, findProven } from '../src/kb.js';
-import { signSession, verifySession, safeEqual } from '../src/agents/watchdog.js';
+import { signSession, verifySession, safeEqual, IP_DAILY } from '../src/agents/watchdog.js';
+import { QuotaDO } from '../src/quota-do.js';
 
 const ENV = { GEMINI_API_KEY: 'test-key' };
 
@@ -75,4 +76,56 @@ test('safeEqual مقارنة صحيحة', async () => {
   assert.equal(await safeEqual('abc', 'abc'), true);
   assert.equal(await safeEqual('abc', 'abd'), false);
   assert.equal(await safeEqual('', ''), true);
+});
+
+// ===== SESSION_SECRET المخصص =====
+test('SESSION_SECRET المخصص يتفوّق على مفتاح جيميناي', async () => {
+  const cfg = { GEMINI_API_KEY: 'g', SESSION_SECRET: 's' };
+  const t = await signSession(cfg, '1.2.3.4');
+  assert.equal(await verifySession(cfg, '1.2.3.4', t), true);
+  // توكن قديم موقّع بمفتاح جيميناي ما يعديش بعد تفعيل السر المخصص
+  const tOld = await signSession({ GEMINI_API_KEY: 'g' }, '1.2.3.4');
+  assert.equal(await verifySession(cfg, '1.2.3.4', tOld), false);
+});
+
+// ===== QuotaDO (العدّاد الذري) =====
+class FakeStorage {
+  constructor() { this.map = new Map(); this.alarmAt = null; }
+  async get(k) { return this.map.get(k); }
+  async put(k, v) { this.map.set(k, v); }
+  async deleteAll() { this.map.clear(); }
+  async setAlarm(t) { this.alarmAt = t; }
+}
+
+test('QuotaDO يحجب بعد IP_DAILY hits بالظبط (بدون ضياع في التزامن)', async () => {
+  const dof = new QuotaDO({ storage: new FakeStorage() });
+  const hit = () => dof.fetch(new Request('http://q/hit', { method: 'POST' }));
+  const status = async () => (await dof.fetch(new Request('http://q/status'))).json();
+
+  for (let i = 0; i < IP_DAILY; i++) await hit();
+  const st = await status();
+  assert.equal(st.blocked, true);
+  assert.equal(st.n, IP_DAILY);
+});
+
+test('QuotaDO نافذة جديدة بتتصفّر العدّاد', async () => {
+  const storage = new FakeStorage();
+  const dof = new QuotaDO({ storage });
+  await dof.fetch(new Request('http://q/hit', { method: 'POST' }));
+  // اصطناع انتهاء النافذة
+  await storage.put('day', { n: 5, until: Date.now() - 1000 });
+  const st = await (await dof.fetch(new Request('http://q/status'))).json();
+  assert.equal(st.blocked, false);
+  assert.equal(st.n, 0);
+});
+
+test('QuotaDO alarm بيمسح السجل المنتهي بس (النشيف ما يتمسحش)', async () => {
+  const storage = new FakeStorage();
+  const dof = new QuotaDO({ storage });
+  await dof.fetch(new Request('http://q/hit', { method: 'POST' }));
+  await dof.alarm(); // النافذة لسه شغالة: يفضل ويوجّه إنذار جديد
+  assert.ok(await storage.get('day'));
+  await storage.put('day', { n: 5, until: Date.now() - 1000 }); // انتهت
+  await dof.alarm();
+  assert.equal(await storage.get('day'), undefined);
 });

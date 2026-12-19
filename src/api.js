@@ -21,9 +21,38 @@ export function sanitizeBase64(data) {
   return cleaned.trim();
 }
 
+// قراءة JSON بحد أقصى للحجم (بيقطع القراءة نفسها، مش بس Content-Length اللي ممكن يتزوّر)
+export const MAX_JSON_BODY = 8 * 1024 * 1024;
+export async function readJsonLimited(request, max = MAX_JSON_BODY) {
+  const declared = Number(request.headers.get('Content-Length') || 0);
+  if (declared > max) throw Object.assign(new Error('too large'), { code: 'size' });
+  if (!request.body) return {};
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) { try { await reader.cancel(); } catch (_) {} throw Object.assign(new Error('too large'), { code: 'size' }); }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) { all.set(c, off); off += c.byteLength; }
+  return JSON.parse(new TextDecoder().decode(all));
+}
+
+// استجابة موحدة لأخطاء الجسم (حجم زايد أو JSON وحش)
+export function bodyError(e, fallbackMsg) {
+  return e && e.code === 'size'
+    ? jsonResponse({ error: 'الطلب كبير أوي', code: 'size', retry: false }, 413)
+    : jsonResponse(fallbackMsg || { error: 'bad request', code: 'bad', retry: false }, 400);
+}
+
 export async function handleFeedback(request, env) {
   let data = {};
-  try { data = await request.json(); } catch (_) { return jsonResponse({ error: 'تعذر الإرسال' }, 400); }
+  try { data = await readJsonLimited(request); } catch (e) { return bodyError(e, { error: 'تعذر الإرسال' }); }
 
   const type = clip(data.type, 30);
   if (!ALLOWED_FEEDBACK_TYPES.has(type)) return jsonResponse({ error: 'تعذر الإرسال' }, 400);
@@ -64,7 +93,7 @@ function scrub(s) {
 
 export async function handleOutcome(request, env) {
   let data = {};
-  try { data = await request.json(); } catch (_) { return jsonResponse({ ok: false }, 400); }
+  try { data = await readJsonLimited(request); } catch (e) { return bodyError(e, { ok: false }); }
   const signal = data.signal === 'solved' ? 'solved' : data.signal === 'unsolved' ? 'unsolved' : null;
   const learn = sanitizeLearn(data.learn);
   if (!signal) return jsonResponse({ ok: true, learn: learn || null });
@@ -97,7 +126,7 @@ export async function handleTranscribe(request, env) {
   const KEY = env.GEMINI_API_KEY;
   if (!KEY) return jsonResponse(errOut('config'));
   let data = {};
-  try { data = await request.json(); } catch (_) { return jsonResponse({ error: 'بيانات غير صحيحة', code: 'bad', retry: false }, 400); }
+  try { data = await readJsonLimited(request); } catch (e) { return bodyError(e, { error: 'بيانات غير صحيحة', code: 'bad', retry: false }); }
 
   const b64 = sanitizeBase64(data.audio);
   if (!b64 || b64.length > 4000000) {
@@ -157,10 +186,10 @@ async function ttsCall(KEY, model, text, code) {
   const speechConfig = { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } } };
   if (code) speechConfig.languageCode = code;
   const res = await fetch(
-    'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(KEY),
+    'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent',
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': KEY },
       body: JSON.stringify({
         contents: [{ parts: [{ text }] }],
         generationConfig: { responseModalities: ['AUDIO'], speechConfig }
@@ -177,7 +206,7 @@ export async function handleTts(request, env) {
   const KEY = env.GEMINI_API_KEY;
   if (!KEY) return jsonResponse(errOut('config'), 500);
   let data = {};
-  try { data = await request.json(); } catch (_) { return jsonResponse({ error: 'bad', code: 'bad' }, 400); }
+  try { data = await readJsonLimited(request); } catch (e) { return bodyError(e, { error: 'bad', code: 'bad' }); }
 
   const L = TTS_LANGS[String(data.lang || 'ar-eg').toLowerCase()] || TTS_LANGS['ar-eg'];
   const text = String(data.text || '')
