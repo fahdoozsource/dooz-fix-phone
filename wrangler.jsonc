@@ -16,6 +16,6 @@
   "durable_objects": {
     "bindings": [{ "name": "QUOTA", "class_name": "QuotaDO" }]
   },
-  "migrations": [{ "tag": "v1", "new_classes": ["QuotaDO"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["QuotaDO"] }],
   "triggers": { "crons": ["0 3 * * 1"] }
 }
