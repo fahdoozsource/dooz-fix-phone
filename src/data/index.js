@@ -1,2 +1,2 @@
-const { getPhoneInfo } = require('./phone-info');
-module.exports = { getPhoneInfo };
+// نقطة تصدير بيانات الموبايلات (ESM زي باقي المشروع)
+export { getPhoneInfo } from './phone-info.js';

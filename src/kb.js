@@ -93,6 +93,54 @@ export function extractPrimaryId(primary) {
   return primary && primary.id;
 }
 
+// ===== ذاكرة الإصلاحات العامة (للأبليكيشن): العقل هو مصدر البيانات الوحيد =====
+// الحالة المجرّبة بس (نجحت مرة على الأقل وغلطها أقل من نجاحها)، وبلا أي بيانات شخصية.
+
+export function isProvenEntry(e) {
+  return !!e && (e.ok || 0) >= 1 && (e.ok || 0) > (e.bad || 0) + (e.c || 0);
+}
+
+// تحويل حالة مسجلة لسجل إصلاح عام بنفس شكل الأبليكيشن
+export function toPublicFix(entry, brand, model, faultCategory) {
+  const m = String((entry && entry.s) || '').match(/^المشكلة:\s*([\s\S]*?)\s*\|\s*الحل:\s*([\s\S]*)$/);
+  const problem = (m ? m[1] : String((entry && entry.s) || '')).trim();
+  const fix = (m ? m[2] : '').trim();
+  return {
+    id: String(entry.id),
+    brand: String(brand || ''),
+    model: String(model || ''),
+    faultCategory: String(faultCategory || ''),
+    faultDescription: problem,
+    rootCause: problem,
+    safetyNotice: '',
+    diagnosticSummary: entry.sol ? 'اللي حلها فعليًا عند عميل: ' + String(entry.sol).slice(0, 160) : '',
+    steps: fix ? fix.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 12) : [],
+    resolvedCount: entry.ok || 0,
+    updatedAt: '',
+    source: 'dooz-kb'
+  };
+}
+
+// تصفح عام: يقرأ عينة من سجلات kb في الـ KV ويرجّع أفضل الحالات المجرّبة (تقريبًا وسريعًا)
+export async function browseKbFixes(env, limit = 20) {
+  if (!env.FEEDBACK) return [];
+  try {
+    const listed = await env.FEEDBACK.list({ prefix: 'kb:', limit: 40 });
+    const recs = (await Promise.all(listed.keys.map((k) => kbGet(env, k.name)))).filter(Boolean);
+    const out = [];
+    for (const rec of recs) {
+      for (const e of rec.e || []) {
+        if (isProvenEntry(e)) out.push(toPublicFix(e, rec.b, rec.m, rec.f));
+      }
+    }
+    out.sort((a, b) => b.resolvedCount - a.resolvedCount);
+    return out.slice(0, limit);
+  } catch (err) {
+    console.log('[kb] browse error:', err && err.message);
+    return [];
+  }
+}
+
 export async function recordShown(env, brand, model, fault, primary) {
   if (!env.FEEDBACK || !primary) return;
   const keys = kbKeys(brand, model, fault);

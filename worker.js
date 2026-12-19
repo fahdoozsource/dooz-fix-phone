@@ -2,7 +2,7 @@ import { getPhoneInfo } from './src/data/index.js';
 import { robotsTxt, sitemapXml, withSeoTags, GOOGLE_VERIFY_PATH, googleVerify } from './src/seo.js';
 import { getKnowledge } from './src/data/knowledge.js';
 import { getStr, DEFAULT_LANG, normLang } from './src/strings.js';
-import { loadKbEntries, buildKbText, recordShown, sanitizeLearn, planOutcome, applyDelta } from './src/kb.js';
+import { loadKbEntries, buildKbText, recordShown, sanitizeLearn, planOutcome, applyDelta, isProvenEntry, toPublicFix, browseKbFixes } from './src/kb.js';
 import { errOut } from './src/gemini.js';
 import { formatPrices } from './src/prices.js';
 import { loadProfile, researchProfile } from './src/profile.js';
@@ -12,7 +12,9 @@ import { techExpert } from './src/agents/tech-expert.js';
 import { pricing } from './src/agents/pricing-agent.js';
 import { editor } from './src/agents/editor-agent.js';
 import { assembler } from './src/agents/assembler.js';
-import { handleFeedback, handleOutcome, handleTranscribe, handleTts, jsonResponse } from './src/api.js';
+import { handleFeedback, handleOutcome, handleTranscribe, handleTts, jsonResponse, readJsonLimited, MAX_JSON_BODY } from './src/api.js';
+import { QuotaDO } from './src/quota-do.js';
+export { QuotaDO };
 import { weeklyUpdate, handleModels } from './src/weekly.js';
 import { weeklyDigest } from './src/agents/weekly-analyst.js';
 import { rateLimited, tooMany, dailyQuota, safeEqual, signSession, verifySession } from './src/agents/watchdog.js';
@@ -47,27 +49,7 @@ function isOwnerRequest(request, cfg) {
   return ownerKeyMatches(request.headers.get('X-Owner-Key'), cfg);
 }
 
-// قراءة JSON بحد أقصى للحجم (بيقطع القراءة نفسها، مش بس Content-Length اللي ممكن يتزوّر)
-const MAX_JSON_BODY = 8 * 1024 * 1024;
-async function readJsonLimited(request, max = MAX_JSON_BODY) {
-  const declared = Number(request.headers.get('Content-Length') || 0);
-  if (declared > max) throw Object.assign(new Error('too large'), { code: 'size' });
-  if (!request.body) return {};
-  const reader = request.body.getReader();
-  const chunks = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > max) { try { await reader.cancel(); } catch (_) {} throw Object.assign(new Error('too large'), { code: 'size' }); }
-    chunks.push(value);
-  }
-  const all = new Uint8Array(total);
-  let off = 0;
-  for (const c of chunks) { all.set(c, off); off += c.byteLength; }
-  return JSON.parse(new TextDecoder().decode(all));
-}
+// قراءة JSON بحد أقصى للحجم اتنقلت لـ src/api.js (readJsonLimited) عشان كل المسارات تستخدمها
 const badBody = (e, msg) => (e && e.code === 'size'
   ? jsonResponse({ error: 'الطلب كبير أوي', code: 'size', retry: false }, 413)
   : jsonResponse({ error: msg || 'bad request', code: 'bad', retry: false }, 400));
@@ -403,6 +385,21 @@ async function routeRequest(request, env, ctx) {
       });
     }
     if (url.pathname === '/api/app-ping') return jsonResponse({ ok: true });
+    if (url.pathname === '/api/app/fixes') {
+      // ذاكرة الإصلاحات المجرّبة من العقل (KV kb): تصفح عام أو لجهاز بعينه — العقل هو المصدر الوحيد للداتا
+      if (!request.headers.has('X-App-Key')) return jsonResponse({ error: 'unauthorized', code: 'app_key' }, 401);
+      const q = url.searchParams;
+      const brand = String(q.get('brand') || '').trim().slice(0, 80);
+      const model = String(q.get('model') || '').trim().slice(0, 100);
+      const fault = String(q.get('fault') || '').trim().slice(0, 120);
+      if (!brand || !model) return jsonResponse({ fixes: await browseKbFixes(env) });
+      const entries = await loadKbEntries(env, brand, model, fault).catch(() => []);
+      const fixes = entries.filter(isProvenEntry)
+        .map((e) => toPublicFix(e, brand, model, fault))
+        .sort((a, b) => b.resolvedCount - a.resolvedCount)
+        .slice(0, 20);
+      return jsonResponse({ fixes });
+    }
     if (url.pathname === '/api/app/chat' || url.pathname === '/api/app/plan') {
       // مسارات الأبليكيشن بس: لازم X-App-Key (appGate بيتحقق منه قبل ما نوصل هنا)
       if (!request.headers.has('X-App-Key')) return jsonResponse({ error: 'unauthorized', code: 'app_key' }, 401);

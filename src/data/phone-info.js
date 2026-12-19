@@ -255,5 +255,5 @@ function getPhoneInfo(brand, modelName) {
   return lines.join('\n');
 }
 
-module.exports = { MODELS, TIER_LABEL, TIER_FAULTS, BRAND_PATHS, BRAND_NOTES, MODEL_NOTES, getPhoneInfo };
+export { MODELS, TIER_LABEL, TIER_FAULTS, BRAND_PATHS, BRAND_NOTES, MODEL_NOTES, getPhoneInfo };
     

@@ -3,6 +3,8 @@ import { getStr } from "./strings.js"
 import { searchContext } from "./firecrawl.js"
 
 export const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+// للتشخيص: الأذكى أولًا (الدقة أهم)، والأخف fallback لو الأذكى مشغول
+export const SMART_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
 export const FAST_MODELS = ['gemini-3.5-flash-lite'];
 export const TOTAL_BUDGET_MS = 90000;
 export const MAIN_TIMEOUT_MS = 50000;
@@ -47,9 +49,10 @@ export async function callGemini(KEY, body, startedAt, opts = {}) {
     if (remaining < 3000) return { ok: false, error: lastError, code: 'timeout' };
 
     try {
+      // المفتاح في الهيدر (مش في الرابط) عشان ما يتسجلش في اللوجات
       const url =
         'https://generativelanguage.googleapis.com/v1beta/models/' +
-        encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(KEY);
+        encodeURIComponent(model) + ':generateContent';
 
       let payload = {
         ...body,
@@ -59,7 +62,7 @@ export async function callGemini(KEY, body, startedAt, opts = {}) {
 
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': KEY },
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(Math.min(remaining - 500, maxTimeout))
       });

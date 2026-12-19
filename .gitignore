@@ -1,0 +1,11 @@
+# أدوات محلية
+node_modules/
+.wrangler/
+.dev.vars
+dist/
+*.log
+*.patch
+.DS_Store
+
+# نسخة عمل مؤقتة للمراجعة (مش جزء من الموقع)
+app-fix-phone/
