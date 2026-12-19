@@ -211,3 +211,8 @@ body.chatting .head .tagline, body.chatting .head p { display: none; }
 .site-foot a { color: var(--cyan); text-decoration: none; }
 .site-foot a:hover { text-decoration: underline; }
 .site-foot .share-btn { display: inline-block; width: auto; margin: 0 0 12px; padding: 9px 18px; font-size: 13px; background: transparent; border: 1px solid var(--line); color: var(--text); border-radius: 999px; }
+
+/* logo */
+.head h1.brand.vh, .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.head .logo { display: block; margin: 0 auto 8px; width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 6px 24px rgba(0, 120, 255, .28); }
+body.chatting .head .logo { width: 44px; height: 44px; border-radius: 11px; margin-bottom: 2px; }
