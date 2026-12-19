@@ -3,7 +3,7 @@
 // وإلا بيتعاد مرة واحدة بتنبيه إصلاح — وبعدين نرجع باللي عندنا بدل رسالة خطأ.
 import { ok, fail } from '../core/contract.js';
 import { buildSystemPrompt } from '../prompt.js';
-import { callGemini, extractAnswer, SMART_MODELS, MAIN_TIMEOUT_MS, TOTAL_BUDGET_MS } from '../gemini.js';
+import { callGemini, extractAnswer, MODELS, MAIN_TIMEOUT_MS, TOTAL_BUDGET_MS } from '../gemini.js';
 import { parseTagged } from '../text.js';
 import { sanitizeBase64 } from '../api.js';
 
@@ -42,9 +42,10 @@ export async function techExpert(ctx) {
   const body = { systemInstruction: { parts: [{ text: system }] }, contents: history };
 
   // بند 9: الرد الأول بيشيل حد الكلمات، فرفعنا maxTokens والمهلة
+  // الموديلات الأخف أولًا (MODELS = ترتيب الأصل) عشان الرد يفضل سريع
   const opts = isFirstReply
-    ? { models: SMART_MODELS, timeoutMs: MAIN_TIMEOUT_MS, maxTokens: 4500, temperature: 0.2 }
-    : { models: SMART_MODELS, timeoutMs: 20000, maxTokens: 700, temperature: 0.2 };
+    ? { models: MODELS, timeoutMs: MAIN_TIMEOUT_MS, maxTokens: 4500, temperature: 0.2 }
+    : { models: MODELS, timeoutMs: 20000, maxTokens: 700, temperature: 0.2 };
 
   let result = await callGemini(ctx.key, body, ctx.startedAt, opts);
   // عطل مؤقت في المتابعة: محاولة كمان لو لسه فيه وقت

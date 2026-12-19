@@ -12,7 +12,7 @@ import { techExpert } from './src/agents/tech-expert.js';
 import { pricing } from './src/agents/pricing-agent.js';
 import { editor } from './src/agents/editor-agent.js';
 import { assembler } from './src/agents/assembler.js';
-import { handleFeedback, handleOutcome, handleTranscribe, handleTts, jsonResponse, readJsonLimited, MAX_JSON_BODY } from './src/api.js';
+import { handleFeedback, handleOutcome, handleTranscribe, handleTts, jsonResponse, readJsonLimited, bodyError, MAX_JSON_BODY } from './src/api.js';
 import { QuotaDO } from './src/quota-do.js';
 export { QuotaDO };
 import { weeklyUpdate, handleModels } from './src/weekly.js';
@@ -49,10 +49,7 @@ function isOwnerRequest(request, cfg) {
   return ownerKeyMatches(request.headers.get('X-Owner-Key'), cfg);
 }
 
-// قراءة JSON بحد أقصى للحجم اتنقلت لـ src/api.js (readJsonLimited) عشان كل المسارات تستخدمها
-const badBody = (e, msg) => (e && e.code === 'size'
-  ? jsonResponse({ error: 'الطلب كبير أوي', code: 'size', retry: false }, 413)
-  : jsonResponse({ error: msg || 'bad request', code: 'bad', retry: false }, 400));
+// قراءة JSON بحد أقصى للحجم اتنقلت لـ src/api.js (readJsonLimited + bodyError) عشان كل المسارات تستخدمها
 
 async function runDiagnose(data, env, ctx, ip, owner, opts = {}) {
   const lang = normLang(data.lang);
@@ -298,7 +295,7 @@ async function appDiagnose(d, env, ctx, ip) {
 
 async function handleAppChat(request, env, ctx) {
   let d = {};
-  try { d = await readJsonLimited(request); } catch (e) { return badBody(e); }
+  try { d = await readJsonLimited(request); } catch (e) { return bodyError(e); }
   let r;
   try { r = await appDiagnose(d, env, ctx, await appClientIp(request, env)); }
   catch (e) { console.log('[app/chat] error:', e && e.message); return jsonResponse(errOut('unknown', appLang(d.language)), 502); }
@@ -320,7 +317,7 @@ async function handleAppChat(request, env, ctx) {
 
 async function handleAppPlan(request, env, ctx) {
   let d = {};
-  try { d = await readJsonLimited(request); } catch (e) { return badBody(e); }
+  try { d = await readJsonLimited(request); } catch (e) { return bodyError(e); }
   const lang = appLang(d.language);
   const S = getStr(lang);
   const dev = d.device || {};
@@ -373,7 +370,7 @@ async function routeRequest(request, env, ctx) {
         const owner = await isOwnerRequest(request, env);
         if (!owner && rateLimited(request, 'diagnose')) return tooMany();
         let data = {};
-        try { data = await readJsonLimited(request); } catch (e) { return badBody(e, 'بيانات غير صحيحة'); }
+        try { data = await readJsonLimited(request); } catch (e) { return bodyError(e, { error: 'بيانات غير صحيحة', code: 'bad', retry: false }); }
         let out;
         try {
           out = await runDiagnose(data, env, ctx, request.headers.get('CF-Connecting-IP'), owner);

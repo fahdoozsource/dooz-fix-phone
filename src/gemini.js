@@ -3,8 +3,7 @@ import { getStr } from "./strings.js"
 import { searchContext } from "./firecrawl.js"
 
 export const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
-// للتشخيص: الأذكى أولًا (الدقة أهم)، والأخف fallback لو الأذكى مشغول
-export const SMART_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+// الأخف أولًا في كل النداءات (سرعة الرد أولوية) والثاني fallback لو الأول وقع
 export const FAST_MODELS = ['gemini-3.5-flash-lite'];
 export const TOTAL_BUDGET_MS = 90000;
 export const MAIN_TIMEOUT_MS = 50000;
