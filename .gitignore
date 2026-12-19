@@ -4,6 +4,7 @@ node_modules/
 .dev.vars
 dist/
 *.log
+*.patch
 .DS_Store
 
 # نسخة عمل مؤقتة للمراجعة (مش جزء من الموقع)
