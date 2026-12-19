@@ -92,7 +92,7 @@
 
 | الأولوية | التحسين | ليه |
 |---|---|---|
-| 🔴 | إصلاح دخول جوجل في Capacitor | خط قاتل #4 |
+| ✅ | ~~إصلاح دخول جوجل في Capacitor~~ | **تم — والمعمارية اتغيرت**: Firebase اتشال نهائيًا والأبليكيشن بقى عميل للـ Worker (العقل) — شوف «تحديث معماري» تحت |
 | 🔴 | توحيد الـ schema + اختبارات القواعد | خط قاتل #5 |
 | 🟠 | CI: `npm ci` + حذف `bun.lock` أو `package-lock.json` + typecheck + فشل واضح بدون توقيع | خط قاتل #6 |
 | 🟠 | strict TypeScript | جودة #15 |
@@ -165,3 +165,12 @@
 4. **الاختبارات:** توسيع التغطية لـ `parseAnswerProblems` والـ prompts pipeline
 5. **الدمج:** مراجعة الفروع المعلقة في app-fix-phone ودمج `real-diagnostics`
 6. **الSEO:** og/canonical للguides + مراجعة sitemap
+
+---
+
+## تحديث معماري (2026-12-19) — العقل على Cloudflare
+المستخدم صحّح المعمارية: **الموقع (Cloudflare Worker) هو العقل اللي فيه كل الداتا، والبرنامج عميل بياخد منه — وFirebase مش جزء من النظام إطلاقًا.** نُفّذ:
+
+1. **الـ Worker**: `GET /api/app/fixes` جديد — ذاكرة الإصلاحات المجرّبة من KV (للجهاز المحدد أو تصفح عام)، بنفس الـ `VerifiedFixRecord` shape بتاع الأبليكيشن. `isProvenEntry()` بضمان عدم كشف أي سجلات telemetry/PII (اسم صاحب المحل — للأوامر فقط).
+2. **الأبليكيشن**: `fetchBrainFixes` + `sendRepairOutcome` (بيودّي الـ `learn` token من التشخيص لـ `/api/outcome` عشان ذاكرة الحالات تتعلم) — وكل Firebase اتشال (ملفات + deps + Auth UI + Firestore sync). الـ commit `44e3966` على `app-fix-phone` local main (الـ patch محدّث: `app-fix-phone-changes.patch`).
+3. حدود العملاء وآلية الـ owner: **لسنتها زي ما هي بالظبط**.

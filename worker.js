@@ -2,7 +2,7 @@ import { getPhoneInfo } from './src/data/index.js';
 import { robotsTxt, sitemapXml, withSeoTags, GOOGLE_VERIFY_PATH, googleVerify } from './src/seo.js';
 import { getKnowledge } from './src/data/knowledge.js';
 import { getStr, DEFAULT_LANG, normLang } from './src/strings.js';
-import { loadKbEntries, buildKbText, recordShown, sanitizeLearn, planOutcome, applyDelta } from './src/kb.js';
+import { loadKbEntries, buildKbText, recordShown, sanitizeLearn, planOutcome, applyDelta, isProvenEntry, toPublicFix, browseKbFixes } from './src/kb.js';
 import { errOut } from './src/gemini.js';
 import { formatPrices } from './src/prices.js';
 import { loadProfile, researchProfile } from './src/profile.js';
@@ -385,6 +385,21 @@ async function routeRequest(request, env, ctx) {
       });
     }
     if (url.pathname === '/api/app-ping') return jsonResponse({ ok: true });
+    if (url.pathname === '/api/app/fixes') {
+      // ذاكرة الإصلاحات المجرّبة من العقل (KV kb): تصفح عام أو لجهاز بعينه — العقل هو المصدر الوحيد للداتا
+      if (!request.headers.has('X-App-Key')) return jsonResponse({ error: 'unauthorized', code: 'app_key' }, 401);
+      const q = url.searchParams;
+      const brand = String(q.get('brand') || '').trim().slice(0, 80);
+      const model = String(q.get('model') || '').trim().slice(0, 100);
+      const fault = String(q.get('fault') || '').trim().slice(0, 120);
+      if (!brand || !model) return jsonResponse({ fixes: await browseKbFixes(env) });
+      const entries = await loadKbEntries(env, brand, model, fault).catch(() => []);
+      const fixes = entries.filter(isProvenEntry)
+        .map((e) => toPublicFix(e, brand, model, fault))
+        .sort((a, b) => b.resolvedCount - a.resolvedCount)
+        .slice(0, 20);
+      return jsonResponse({ fixes });
+    }
     if (url.pathname === '/api/app/chat' || url.pathname === '/api/app/plan') {
       // مسارات الأبليكيشن بس: لازم X-App-Key (appGate بيتحقق منه قبل ما نوصل هنا)
       if (!request.headers.has('X-App-Key')) return jsonResponse({ error: 'unauthorized', code: 'app_key' }, 401);
