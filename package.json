@@ -1,5 +1,15 @@
 {
-  "name": "doz-fix-phone",
+  "name": "dooz-fix-phone",
   "version": "1.0.0",
-  "private": true
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test",
+    "check": "node --check worker.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.0"
+  }
 }
