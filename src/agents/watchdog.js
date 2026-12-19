@@ -7,7 +7,9 @@ const RATE = {
   voice: { max: 30, windowMs: 60 * 60 * 1000 },
   feedback: { max: 10, windowMs: 60 * 60 * 1000 },
   outcome: { max: 20, windowMs: 60 * 60 * 1000 },
-  ownercheck: { max: 10, windowMs: 60 * 60 * 1000 }
+  ownercheck: { max: 10, windowMs: 60 * 60 * 1000 },
+  // مسار جديد (التحليل العميق) — الحدود القديمة كلها زي ما هي ملامستهاش
+  analyze: { max: 20, windowMs: 60 * 60 * 1000 }
 };
 const hits = new Map();
 let lastSweep = 0;

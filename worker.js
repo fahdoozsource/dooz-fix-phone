@@ -19,6 +19,8 @@ import { weeklyUpdate, handleModels } from './src/weekly.js';
 import { weeklyDigest } from './src/agents/weekly-analyst.js';
 import { rateLimited, tooMany, dailyQuota, safeEqual, signSession, verifySession } from './src/agents/watchdog.js';
 import { researchPopular } from './src/agents/phone-researcher.js';
+import { analyzeCharging, validateAnalysis } from './src/analysis.js';
+import { deepAnalyst } from './src/agents/deep-analyst.js';
 
 const MAX_USER_MESSAGES = 6;
 
@@ -355,6 +357,40 @@ async function handleAppPlan(request, env, ctx) {
   });
 }
 
+// التحليل العميق (عائلة الشحن): قياسات الفني + قرايات التطبيق → JSON بسلّم الدليل (حتمي من src/analysis.js).
+// النموذج بيصيغ الرسائل بس — ولو خالف سلّم الدليل، الرسائل الحتمية تفضل زي ما هي.
+async function handleAppAnalyze(request, env, ctx) {
+  let d = {};
+  try { d = await readJsonLimited(request); } catch (e) { return bodyError(e); }
+  const lang = appLang(d.language);
+  if (String(d.family || 'charging') !== 'charging') {
+    return jsonResponse({ error: lang === 'en' ? 'Unsupported family for now (charging only)' : 'عائلة غير مدعومة دلوقتي (الشحن بس)', code: 'family' }, 400);
+  }
+  const measurements = Array.isArray(d.measurements) ? d.measurements.slice(0, 20) : [];
+  const analysis = analyzeCharging({
+    symptom: d.symptom,
+    readings: d.readings && typeof d.readings === 'object' ? d.readings : {},
+    measurements
+  });
+  const v = validateAnalysis(analysis, measurements);
+  if (!v.ok) return jsonResponse({ error: 'analysis_failed', code: 'analysis', errors: v.errors }, 500);
+  const out = { ok: true, ...analysis };
+  if (String(env.GEMINI_API_KEY || '').trim()) {
+    try {
+      const r = await deepAnalyst({
+        key: env.GEMINI_API_KEY, startedAt: Date.now(), analysis,
+        device: d.device, conversation: d.conversation, lang
+      });
+      if (r.status === STATUS.OK && r.data && r.data.messages) {
+        out.customer_message_ar = r.data.messages.customer_message_ar;
+        out.customer_message_en = r.data.messages.customer_message_en;
+        out.technician_note = r.data.messages.technician_note;
+      }
+    } catch (e) { console.log('[app/analyze] polish skipped:', e && e.message); }
+  }
+  return jsonResponse(out);
+}
+
 async function routeRequest(request, env, ctx) {
     const url = new URL(request.url);
     const post = (fn) => (request.method !== 'POST' ? jsonResponse({ error: 'Method not allowed' }, 405) : fn());
@@ -401,6 +437,11 @@ async function routeRequest(request, env, ctx) {
       // مسارات الأبليكيشن بس: لازم X-App-Key (appGate بيتحقق منه قبل ما نوصل هنا)
       if (!request.headers.has('X-App-Key')) return jsonResponse({ error: 'unauthorized', code: 'app_key' }, 401);
       return post(() => (url.pathname === '/api/app/chat' ? handleAppChat(request, env, ctx) : handleAppPlan(request, env, ctx)));
+    }
+    if (url.pathname === '/api/app/analyze') {
+      // التحليل العميق (بروتوكول الفني): قياسات + قرايات → تحليل بسلّم الدليل
+      if (!request.headers.has('X-App-Key')) return jsonResponse({ error: 'unauthorized', code: 'app_key' }, 401);
+      return post(() => (rateLimited(request, 'analyze') ? tooMany() : handleAppAnalyze(request, env, ctx)));
     }
     if (url.pathname === '/api/models') return handleModels(env);
     if (url.pathname === '/api/feedback') return post(() => (rateLimited(request, 'feedback') ? tooMany() : handleFeedback(request, env)));
