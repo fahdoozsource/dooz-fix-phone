@@ -154,7 +154,7 @@ async function runDiagnose(data, env, ctx, ip, owner, opts = {}) {
   };
 
   const [diagnosis, prices] = await Promise.all([
-    runAgent('techExpert', techExpert, makeCtx({ key: KEY, startedAt, rawMessages, isFirstReply, promptInput })),
+    runAgent('techExpert', techExpert, makeCtx({ key: KEY, startedAt, rawMessages, isFirstReply, promptInput, env })),
     needPrices
       ? runAgent('pricing', pricing, makeCtx({
           key: KEY, startedAt, env, query: { brand, modelName, fault, desc, lastText, lastBotText, prevUserText, convo: buildConvo(rawMessages) }

@@ -6,9 +6,42 @@ import { buildSystemPrompt } from '../prompt.js';
 import { callGemini, extractAnswer, MODELS, MAIN_TIMEOUT_MS, TOTAL_BUDGET_MS } from '../gemini.js';
 import { parseTagged } from '../text.js';
 import { sanitizeBase64 } from '../api.js';
+import { hash36, normKey } from '../kb.js';
 
 const MAX_TEXT_LENGTH = 2000;
 const REPAIR_MIN_BUDGET_MS = 20000; // متسع أدنى عشان نجرّب الإصلاح
+
+// كاش التشخيص المشترك لكل العملاء (12 ساعة): نفس الهاتف+الموديل+العطل = رد جاهز من العميل اللي قبله
+// (توفير توكنز والاستضافة المجانية — الطلب صاحب الموقع 2026-12-20). بدون صور (الصور بتخص العميل بس).
+const DIAG_TTL = 60 * 60 * 12;
+
+export function diagCacheKey(p) {
+  const isFeature = /^ميزة أو إعداد/.test(String(p.fault || ''));
+  const scope = isFeature ? 'f:' + normKey(String(p.desc || '').slice(0, 80)) : 'x:' + normKey(String(p.fault || ''));
+  if (!scope.slice(2).trim()) return '';
+  return 'diag:' + hash36([normKey(p.brand || ''), normKey(p.modelName || ''), scope, String(p.lang || '')].join('|'));
+}
+
+const cacheable = (ctx) =>
+  ctx.isFirstReply && ctx.env && ctx.env.FEEDBACK &&
+  !(ctx.rawMessages || []).some((m) => m && m.media && m.media.data);
+
+export async function getCachedDiag(ctx) {
+  if (!cacheable(ctx)) return null;
+  const key = diagCacheKey(ctx.promptInput || {});
+  if (!key) return null;
+  try {
+    const hit = await ctx.env.FEEDBACK.get(key, 'json');
+    return hit && typeof hit.raw === 'string' && hit.raw.trim() ? hit.raw : null;
+  } catch (_) { return null; }
+}
+
+export async function setCachedDiag(ctx, raw) {
+  if (!cacheable(ctx) || !String(raw || '').trim()) return;
+  const key = diagCacheKey(ctx.promptInput || {});
+  if (!key) return;
+  try { await ctx.env.FEEDBACK.put(key, JSON.stringify({ raw }), { expirationTtl: DIAG_TTL }); } catch (_) {}
+}
 
 // هل الرد ناقص أو مكسور ويحتاج إعادة؟ (فارغ / رد أول للعطل من غير أسباب وحلول كاملة)
 export function needsRepair(raw, isFeature, isFirstReply) {
@@ -23,6 +56,11 @@ export function needsRepair(raw, isFeature, isFirstReply) {
 export async function techExpert(ctx) {
   const { rawMessages, isFirstReply } = ctx;
   const isFeature = /^ميزة أو إعداد/.test((ctx.promptInput && ctx.promptInput.fault) || '');
+
+  // كاش التشخيص: رد جاهز من عميل سابق بنفس الجهاز والعطل = مفيش نداء موديل خالص
+  const cached = await getCachedDiag(ctx);
+  if (cached) return ok('techExpert', { raw: cached, cached: true });
+
   const system = buildSystemPrompt(ctx.promptInput);
 
   const history = rawMessages.map((m) => {
@@ -65,5 +103,6 @@ export async function techExpert(ctx) {
     const fixed = retry.ok ? extractAnswer(retry.json) : '';
     if (!needsRepair(fixed, isFeature, isFirstReply)) raw = fixed;
   }
+  await setCachedDiag(ctx, raw);
   return ok('techExpert', { raw });
 }
