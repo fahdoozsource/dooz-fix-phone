@@ -203,13 +203,8 @@
  "الشبكة أو الصوت فصلوا بعد وقعة": "Network or sound lost after a drop",
  "عيب آخر (هكتبه في الوصف)": "Other fault (I'll describe it)",
  "الكاميرا المنبثقة مش بتطلع": "Pop-up camera not moving",
- "تحميل التطبيق": "Download the app",
- "تطبيق التشخيص المباشر": "Live diagnostics app",
- "حمّل التطبيق واعمل فحص مباشر لجهازك (بطارية، بصمة، كاميرا، مايك) والنتيجة تروح للتحليل العميق.": "Download the app and run live checks on your device (battery, fingerprint, camera, mic); results feed the deep analysis.",
- "⬇ تحميل التطبيق (APK) لأندرويد": "⬇ Download the Android app (APK)",
- "التطبيق متاح لأجهزة أندرويد بس. لو عندك جهاز أندرويد، افتح الصفحة دي منه ونزّل التطبيق.": "The app is available for Android devices only. Open this page from an Android device to download it.",
- "لو ظهرت رسالة أمان، فعّل التثبيت من المتصفح — ده إجراء أمان طبيعي في أندرويد، ومفيش طريقة تتجنبه.": "If you see a security message, allow installation from the browser — this is normal Android security and can't be avoided.",
- "آخر تحديث للتطبيق": "App last updated"
+  "تحميل التطبيق": "Download the app",
+  "⬇ حمّل التطبيق": "⬇ Download the app"
 };
   // نصوص فيها أرقام متغيرة
   var P = [
