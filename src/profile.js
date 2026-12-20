@@ -2,7 +2,7 @@
 // المحفوظ مرجع فقط (بيانات)، ولا يغيّر الـ system prompt.
 import { callGemini, extractAnswer, MODELS } from "./gemini.js"
 import { hash36, normKey } from "./kb.js"
-import { sanitizeGlyphs } from "./text.js"
+import { sanitizeGlyphs, devName } from "./text.js"
 
 const PROFILE_TTL = 60 * 60 * 24 * 90;
 const NEG_TTL = 60 * 60 * 6;
@@ -48,7 +48,7 @@ function parseProfile(raw) {
 
 export async function researchProfile(env, KEY, startedAt, brand, model) {
   if (!usable(brand, model)) return null;
-  const phone = (brand === 'هاتف آخر' ? '' : brand + ' ') + model;
+  const phone = devName(brand, model);
   const prompt =
     'ابحث في الإنترنت عن الهاتف التالي واكتب ملفًا مرجعيًا دقيقًا عنه.\n' +
     'الهاتف: ' + phone + '\n' +

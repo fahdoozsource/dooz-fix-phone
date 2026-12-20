@@ -278,8 +278,12 @@
       var u = location.pathname + location.search.replace(/([?&])lang=(ar|en)&?/, '$1').replace(/[?&]$/, '');
       try { localStorage.getItem(KEY); location.replace(u); } catch (_) { location.replace(location.pathname + '?lang=' + (EN ? 'ar' : 'en')); }
     });
-    var host = document.querySelector('.box') || document.querySelector('main');
-    if (host) host.insertBefore(b, host.firstChild);
+    var bar = document.querySelector('.topbar');
+    if (bar) bar.appendChild(b); // زرار اللغة في الشريط = عكس زرار التطبيق تلقائيًا مع اتجاه الصفحة
+    else {
+      var host = document.querySelector('.box') || document.querySelector('main');
+      if (host) host.insertBefore(b, host.firstChild);
+    }
   }
 
   document.addEventListener('DOMContentLoaded', function () {

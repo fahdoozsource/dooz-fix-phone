@@ -5,8 +5,9 @@ import { callGemini, extractAnswer, MODELS } from "./gemini.js"
 import { normKey, KV_TTL } from "./kb.js"
 import { researchProfile } from "./profile.js"
 import { sendMail } from "./mailer.js"
+import { devName } from "./text.js"
 
-const BRANDS = ['Samsung', 'Apple iPhone', 'Xiaomi', 'Oppo', 'Realme', 'Huawei', 'Honor', 'Vivo', 'Infinix',
+const BRANDS = ['Samsung', 'Apple iPhone', 'Xiaomi', 'Redmi', 'Oppo', 'Realme', 'Huawei', 'Honor', 'Vivo', 'Infinix',
   'Tecno', 'Google Pixel', 'OnePlus', 'Motorola', 'Nokia', 'Sony', 'ZTE / Nubia', 'Lenovo', 'Itel', 'ASUS', 'Nothing'];
 const MAX_NEW = 6;
 const LIST_KEY = 'dyn:models';
@@ -40,7 +41,7 @@ async function discover(KEY, env) {
     'by these brands only: ' + BRANDS.join(', ') + '.\n' +
     'Return ONLY a JSON array (max 15 items) of objects like {"brand":"<exactly one of the brands above>","model":"<model name>","release":"YYYY-MM"}.\n' +
     'Write the model name in the same style as these examples: Samsung "Galaxy S25 Ultra", Apple iPhone "iPhone 16 Pro", ' +
-    'Xiaomi "Redmi Note 14 Pro", Oppo "Reno 13", Realme "Realme 14 Pro", Vivo "V50", Infinix "Note 50 Pro", Tecno "Camon 40", Google Pixel "Pixel 9". ' +
+    'Xiaomi "Xiaomi 15 Ultra", Redmi "Redmi Note 14 Pro", Oppo "Reno 13", Realme "Realme 14 Pro", Vivo "V50", Infinix "Note 50 Pro", Tecno "Camon 40", Google Pixel "Pixel 9". ' +
     'Include only phones you found in reliable sources. If you found none, return [].', 2000,
     { env, queries: ['new smartphones released ' + ym, 'newly announced phones launch this month ' + ym, 'upcoming and just launched smartphones ' + today.slice(0, 4)] });
   const arr = parseJson(raw);
@@ -52,9 +53,9 @@ async function discover(KEY, env) {
 
 async function confirm(KEY, c, env) {
   const raw = await ask(KEY,
-    'Search the web and confirm that the phone "' + c.brand + ' ' + c.model + '" is a real phone that was officially released or announced. ' +
+    'Search the web and confirm that the phone "' + devName(c.brand, c.model) + '" is a real phone that was officially released or announced. ' +
     'Return ONLY JSON like {"exists":true,"year":2025}. If you cannot confirm it from reliable sources, return {"exists":false}.', 400,
-    { env, queries: [c.brand + ' ' + c.model + ' release date official announcement'] });
+    { env, queries: [devName(c.brand, c.model) + ' release date official announcement'] });
   const j = parseJson(raw);
   const year = j && +j.year;
   return !!(j && j.exists === true && year >= new Date().getFullYear() - 1);
@@ -89,7 +90,7 @@ export async function weeklyUpdate(env) {
   }
 
   const body = found.length
-    ? found.map((c) => '- ' + c.brand + ' ' + c.model + ' (' + c.release + ')').join('\n')
+    ? found.map((c) => '- ' + devName(c.brand, c.model) + ' (' + c.release + ')').join('\n')
     : 'مفيش موبايلات جديدة اتأكدنا منها الأسبوع ده.';
   await sendMail(env, '📱 التحديث الأسبوعي: ' + found.length + ' موبايل جديد',
     (auto ? 'اتضافت تلقائيًا للموقع:\n' : 'محفوظة في pending (محتاجة موافقتك):\n') + body);
