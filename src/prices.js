@@ -2,6 +2,7 @@
 // الجولة 3: السعر ما بيتسماش "سوق" إلا لو البحث رجّع مصادر فعلية، والبارسر بقى أسمح،
 // وسؤال عن جهاز تاني بيرجع null (من غير قسم تكلفة)، وفشل البحث بيرجّع جملة "اسأل فني الصيانة".
 import { callGemini, extractAnswer, MODELS, TOTAL_BUDGET_MS } from './gemini.js';
+import { devName } from './text.js';
 
 const LEAK = /نوع الشغل|بسيط مثل|دقيق على|مثال|اكتب|الأرجح|تقريبي|إجمالي|الإجمالي/;
 const NAME_OK = /^[\u0621-\u064Aa-zA-Z0-9 +\-\/]{2,40}$/;
@@ -175,7 +176,7 @@ const FORMAT =
 
 export async function lookupPrices(KEY, startedAt, ctx, env) {
   const device =
-    'الجهاز المحدد: ' + ctx.brand + ' ' + ctx.modelName + '\n' +
+    'الجهاز المحدد: ' + devName(ctx.brand, ctx.modelName) + '\n' +
     'نوع العيب: ' + ctx.fault + '\n' +
     (ctx.desc ? 'وصف العميل: ' + ctx.desc.slice(0, 300) + '\n' : '') +
     (ctx.convo
@@ -195,7 +196,7 @@ export async function lookupPrices(KEY, startedAt, ctx, env) {
     'لا تكتب سعرًا إلا إذا وجدته فعلًا في نتيجة البحث لنفس الموديل أو لنفس القطعة، ولا تخمّن. ولو ما لقيتش سعرًا لنوع معين اكتب إنه غير متوفر.\n' +
     device;
   // استعلامات Firecrawl (لو مفعّل): اسم القطعة اللي نصح الفني بتغييرها + الجهاز — مش وصف العيب ولا نص سؤال العميل
-  const phoneName = ((ctx.brand && ctx.brand !== 'هاتف آخر' ? ctx.brand + ' ' : '') + (ctx.modelName || '')).trim();
+  const phoneName = devName(ctx.brand, ctx.modelName);
   const part = pickPart([ctx.lastBotText, ctx.lastText, ctx.fault, ctx.desc]);
   const fcOpt = env ? {
     env, location: 'Egypt',

@@ -2,7 +2,7 @@
 // فحص حقايق ثابتة على الملفات (بدون شبكة).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 const html = readFileSync('public/index.html', 'utf8');
 const privacy = readFileSync('public/privacy.html', 'utf8');
@@ -35,4 +35,32 @@ test('كلمات الجذب في الهيرو: «تشخيص أدق» + السط�
 test('الترجمة: الكلمتين ليهم مقابل إنجليزي في i18n', () => {
   assert.ok(i18n.includes('"تشخيص أدق": "More accurate diagnosis"'));
   assert.ok(i18n.includes('"حمّل التطبيق وفحص موبايلك من جوه": "Get the app and check your phone from the inside"'));
+});
+
+test('زرار التطبيق فوق في كل الصفحات: الرئيسية + الخصوصية (عربي/إنجليزي) + 20 صفحة أدلة', () => {
+  // الرئيسية: في الشريط العلوي وبيفضل ظاهر وقت التشخيص
+  assert.ok(html.includes('class="topbar"'), 'index topbar missing');
+  assert.ok(!html.includes('body.chatting #getApp'), 'app button must stay visible in the diagnosis view');
+  // الخصوصية: الشريط موجود في النسختين (الـ template بيمسح main في وضع EN)
+  assert.equal((privacy.match(/apk-latest/g) || []).length, 2, 'privacy needs the app link in AR and EN blocks');
+  assert.ok(privacy.includes('class="topbar"'));
+  // الأدلة: كل الصفحات (عربي + إنجليزي)
+  for (const [dir, label] of [['public/guides/', 'حمّل التطبيق'], ['public/en/guides/', 'Download the app']]) {
+    const files = readdirSync(dir).filter((f) => f.endsWith('.html'));
+    assert.ok(files.length >= 9, `expected guide pages in ${dir}`);
+    for (const f of files) {
+      const t = readFileSync(dir + f, 'utf8');
+      assert.ok(t.includes('apk-latest'), `guide page missing app button: ${dir}${f}`);
+      assert.ok(t.includes(label), `label missing: ${dir}${f}`);
+    }
+  }
+});
+
+test('ريدمي ماركة مستقلة عن شاومي (الموقع + الاكتشاف الأسبوعي)', () => {
+  const phones = readFileSync('public/phones.js', 'utf8');
+  assert.ok(phones.includes('"Redmi": ['), 'Redmi must be its own brand');
+  const xiaomi = phones.match(/"Xiaomi": \[(.*?)\]/)[1];
+  assert.ok(!xiaomi.includes('Redmi'), 'no Redmi models inside the Xiaomi list');
+  const weekly = readFileSync('src/weekly.js', 'utf8');
+  assert.ok(weekly.includes("'Redmi'"), 'weekly discovery must know the Redmi brand');
 });

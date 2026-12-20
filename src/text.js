@@ -48,6 +48,13 @@ export function detectSignal(text) {
   return null;
 }
 
+// اسم الجهاز كامل بدون تكرار (Redmi + Redmi Note 15 = Redmi Note 15)
+export function devName(brand, model) {
+  const b = String(brand || '').trim(), m = String(model || '').trim();
+  if (!b || b === 'هاتف آخر') return m;
+  return m.toLowerCase().startsWith(b.toLowerCase()) ? m : (b + ' ' + m).trim();
+}
+
 // التنظيف وقاموس التصحيح اتنقلوا لوكيل المدقق (أ. هدى)
 export { fixText, sanitizeGlyphs, cleanAnswer } from './agents/editor-agent.js';
 

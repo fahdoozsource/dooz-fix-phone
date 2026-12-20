@@ -23,12 +23,12 @@ test('الزرار مختصر: كلمتين بس (حمّل التطبيق) بد�
   }
 });
 
-test('مكان الزرار محسّن: تحت شعار ووصف الهيدر مباشرة قبل الفورم', () => {
+test('مكان الزرار: فوق الصفحة في الشريط العلوي قبل الهيدر (طلب المالك — في كل الصفحات)', () => {
   const heroIdx = html.indexOf('<div class="head">');
   const btnIdx = html.indexOf('id="getApp"');
-  const setupIdx = html.indexOf('<div id="setup">');
-  assert.ok(heroIdx >= 0 && btnIdx > heroIdx, 'button should come after the hero header start');
-  assert.ok(setupIdx > btnIdx, 'button should sit right before the device form (better placement)');
+  const barIdx = html.indexOf('class="topbar"');
+  assert.ok(barIdx >= 0 && btnIdx > barIdx, 'button must live in the top bar');
+  assert.ok(heroIdx > btnIdx, 'top bar must come above the hero header');
 });
 
 test('مفيش سكريبت تاريخ أو كشف أجهزة — الزرار شغال للكل بدون JS', () => {
@@ -36,8 +36,8 @@ test('مفيش سكريبت تاريخ أو كشف أجهزة — الزرار �
   assert.ok(!html.includes('apkBtn'), 'old apkBtn script/element must stay removed');
 });
 
-test('الزرار مخفي في وضع المحادثة', () => {
-  assert.ok(html.includes('body.chatting #getApp'), 'getApp must hide while chatting');
+test('الزرار بيفضل ظاهر في وضع التشخيص (طلب المالك)', () => {
+  assert.ok(!html.includes('body.chatting #getApp'), 'getApp must stay visible in the diagnosis view');
 });
 
 test('ترجمات الزرار موجودة في i18n (عربي/إنجليزي) والقديمة محذوفة', () => {

@@ -271,12 +271,14 @@ body.chatting .site-foot { display: none; }
 html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
 #ownerBadge { text-align: center; font-size: 12px; margin: 4px 0; color: var(--cyan); }
 #ownerBadge.bad { color: var(--amber); }
+/* شريط أعلى الصفحة: زرار التطبيق عكس زرار اللغة (RTL: يمين مقابل شمال) */
+.topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 6px; }
 /* زرار تحميل التطبيق — مختصر ومنظم بدون زحامة */
 #getApp {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin: 16px auto 0;
+  margin: 0;
   padding: 11px 24px;
   border-radius: 999px;
   background: rgba(34, 211, 238, .12);
@@ -288,7 +290,6 @@ html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
   transition: 0.2s;
 }
 #getApp:hover { background: rgba(34, 211, 238, .22); transform: translateY(-1px); }
-body.chatting #getApp { display: none; }
 </style>
 </head>
 <body>
@@ -307,14 +308,14 @@ body.chatting #getApp { display: none; }
 <div class="bg-art" id="bgArt" aria-hidden="true"></div>
 
 <div class="box">
+  <!-- زرار التطبيق فوق الصفحة على اليمين عكس زرار اللغة — موجود في كل الصفحات وبيفضل ظاهر وقت التشخيص -->
+  <div class="topbar"><a id="getApp" href="https://github.com/fahdoozsource/app-fix-phone/releases/download/apk-latest/DooZ-FIX-PHONE.apk" aria-label="تحميل التطبيق" rel="noopener">⬇ حمّل التطبيق</a></div>
   <div class="head">
     <img class="logo" src="/logo.png" alt="DooZ FIX PHONE" width="96" height="96" decoding="async">
     <h1 class="brand vh">DOOZ FIX PHONE</h1>
     <div class="tagline">لتشخيص مشاكل وأعطال الهواتف</div>
     <p>اشرح مشكلة موبايلك واعرف السبب والحل في دقايق</p>
     <div class="app-hook"><b>تشخيص أدق</b><span>حمّل التطبيق وفحص موبايلك من جوه</span></div>
-    <!-- تحميل التطبيق: زرار مختصر — الرابط ثابت وكل بناء ناجح على main بيكتب فوق إصدار apk-latest -->
-    <a id="getApp" href="https://github.com/fahdoozsource/app-fix-phone/releases/download/apk-latest/DooZ-FIX-PHONE.apk" aria-label="تحميل التطبيق" rel="noopener">⬇ حمّل التطبيق</a>
   </div>
 
   <div id="setup">

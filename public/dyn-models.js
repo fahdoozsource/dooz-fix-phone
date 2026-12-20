@@ -8,7 +8,9 @@
     .then((j) => {
       let changed = false;
       (j.items || []).forEach((x) => {
-        const list = PHONES[x.brand];
+        // موديلات ريدمي اللي اتسجلت قديمًا تحت شاومي بتروح لماركة ريدمي المستقلة
+        const brand = x.brand === 'Xiaomi' && /^redmi/i.test(String(x.model || '')) ? 'Redmi' : x.brand;
+        const list = PHONES[brand];
         if (!list || !x.model) return;
         if (list.some((m) => norm(m) === norm(x.model))) return;
        // بنضيف الموديل في آخر القايمة، و«موديل آخر» بيتضاف بعدها لوحده من index.html
