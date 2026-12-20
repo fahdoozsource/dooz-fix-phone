@@ -444,6 +444,18 @@ async function routeRequest(request, env, ctx) {
       return post(() => (rateLimited(request, 'analyze') ? tooMany() : handleAppAnalyze(request, env, ctx)));
     }
     if (url.pathname === '/api/models') return handleModels(env);
+    if (url.pathname === '/api/seo/report') {
+      // تقرير وكيل السيو وتشغّيله الآن — لصاحب الموقع بس (مفتاح الهيدر X-Owner-Key)
+      // معزول ديناميكيًا: أي عطل في وكيل السيو ما يوقعش الموقع
+      if (!isOwnerRequest(request, env)) return jsonResponse({ error: 'unauthorized', code: 'owner' }, 401);
+      try {
+        const { weeklySeoRun } = await import('./src/agents/seo-agent.js');
+        return jsonResponse(await weeklySeoRun(env));
+      } catch (e) {
+        console.log('[seo-report] agent unavailable:', e && e.message);
+        return jsonResponse({ ok: false, reason: 'agent_unavailable' }, 503);
+      }
+    }
     if (url.pathname === '/api/feedback') return post(() => (rateLimited(request, 'feedback') ? tooMany() : handleFeedback(request, env)));
     if (url.pathname === '/api/outcome') return post(() => (rateLimited(request, 'outcome') ? tooMany() : handleOutcome(request, env)));
     if (url.pathname === '/api/transcribe') {
