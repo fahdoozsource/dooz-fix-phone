@@ -33,6 +33,48 @@ function normType(t) {
 
 const cleanName = (s) => String(s).replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim();
 
+// قطع محددة (من غير «الشريحة» المبهمة) — لاستخراج اسم القطعة لاستعلامات البحث
+const PART_SPECIFIC = ['بيت الشريحة', 'سوكت الشحن', 'سوكت شحن', 'منفذ الشحن', 'أيسي الشحن', 'IC الشحن', 'أيسي الشبكة', 'الفلاتة', 'التاتش', 'البصمة', 'الاهتزاز', 'اللوحة الأم', 'البوردة', 'الغطاء', 'الظهر', 'الميكروفون', 'المايك', 'السماعة', 'الكاميرا', 'البطارية', 'الشاشة', 'زرار'];
+
+// اسم القطعة اللي نصح الفني بتغييرها: الأقرب بعد «تغيير/تركيب» أولًا، وإلا آخر ذكر
+function pickPart(texts) {
+  for (const t of texts) {
+    const s = String(t || '');
+    const verbs = ['تغيير', 'تركيب', 'بقطعة جديدة', 'استبدال'];
+    let p = -1;
+    for (const v of verbs) { const i = s.lastIndexOf(v); if (i > p) p = i; }
+    let best = '', at = Infinity;
+    for (const w of PART_SPECIFIC) {
+      const i = s.indexOf(w, p < 0 ? 0 : p);
+      if (i >= 0 && i < at) { at = i; best = w; }
+    }
+    if (!best) {
+      at = -1;
+      for (const w of PART_SPECIFIC) { const i = s.lastIndexOf(w); if (i > at) { at = i; best = w; } }
+    }
+    if (best) return best;
+  }
+  return '';
+}
+
+// بوابة الحقيقة: كل رقم معروض لازم يكون موجود في نتائج البحث، واسم القطعة مذكور فيها — وإلا اختراع وبيتشال
+export function verifyAgainstResearch(parsed, found) {
+  const f = toLatinDigits(String(found || '')).replace(/[,٬]/g, '');
+  const nums = new Set(f.match(/\d+/g) || []);
+  const norm = (s) => String(s || '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/^ال/, '').replace(/\s+/g, '');
+  const fNorm = norm(f);
+  const inNums = (v) => nums.has(String(v));
+  const parts = new Map();
+  for (const [name, vars] of parsed.parts) {
+    const kept = vars.filter((v) => inNums(v.min) && inNums(v.max) && fNorm.includes(norm(name)));
+    if (kept.length) parts.set(name, kept);
+  }
+  const lineOk = (l) => (l && inNums(l.min) && inNums(l.max) ? l : null);
+  const res = { ...parsed, parts, soft: lineOk(parsed.soft), solder: lineOk(parsed.solder), fit: lineOk(parsed.fit) };
+  const has = parts.size || res.soft || res.solder || res.fit || res.self;
+  return has ? res : null;
+}
+
 // يقبل فقط أسطرًا بصيغ ثابتة، وأي نص زايد أو تسريب من التعليمات بيتشال
 export function parsePrices(raw) {
   const res = { parts: new Map(), solder: null, fit: null, soft: null, self: false, other: false, source: 'تقدير', sites: [] };
@@ -148,16 +190,18 @@ export async function lookupPrices(KEY, startedAt, ctx, env) {
     'ابحث في مواقع قطع غيار الموبايل المصرية وجوميا ونون وأمازون مصر. ' +
     'أولًا حدد من المحادثة القطعة التي يقصدها العميل بالضبط (لو سأل عن قطعة بالاسم فهي هي، ولو سأل عن التكلفة بشكل عام فهي القطعة التي نصح الفني بتغييرها أو إصلاحها). ' +
     'ثم ابحث عن سعرها لنفس الموديل لكل نوع متاح (أصلي، خلع، هاي كوبي، كوبي)، وعن مصنعية الفك والتركيب في مصر. ' +
+    'سعر القطعة = سعر شرائها كقطعة غيار منفصلة من السوق، وليس سعر إصلاح العطل في الورشة ولا مصنعية الصيانة. ' +
     'اكتب النتائج كنقاط قصيرة بالشكل: القطعة | النوع | السعر بالجنيه | الموقع. ' +
     'لا تكتب سعرًا إلا إذا وجدته فعلًا في نتيجة البحث لنفس الموديل أو لنفس القطعة، ولا تخمّن. ولو ما لقيتش سعرًا لنوع معين اكتب إنه غير متوفر.\n' +
     device;
-  // استعلامات Firecrawl (لو مفعّل): بنفس الجهاز والعطل وسؤال العميل
+  // استعلامات Firecrawl (لو مفعّل): اسم القطعة اللي نصح الفني بتغييرها + الجهاز — مش وصف العيب ولا نص سؤال العميل
   const phoneName = ((ctx.brand && ctx.brand !== 'هاتف آخر' ? ctx.brand + ' ' : '') + (ctx.modelName || '')).trim();
+  const part = pickPart([ctx.lastBotText, ctx.lastText, ctx.fault, ctx.desc]);
   const fcOpt = env ? {
     env, location: 'Egypt',
     queries: [
-      'سعر ' + (ctx.fault || '') + ' ' + phoneName + ' مصر جنيه',
-      'سعر ' + String(ctx.lastText || '').slice(0, 60) + ' ' + phoneName + ' مصر'
+      (part ? 'سعر ' + part + ' ' + phoneName + ' قطعة غيار' : 'قطع غيار ' + phoneName + ' أسعار') + ' مصر جنيه',
+      part ? part + ' ' + phoneName + ' أصلي خلع هاي كوبي سعر' : phoneName + ' أسعار قطع الغيار أصلي خلع'
     ]
   } : undefined;
   const convertPrompt = (found) =>
@@ -189,9 +233,12 @@ export async function lookupPrices(KEY, startedAt, ctx, env) {
       models: [MODELS[0]], timeoutMs: Math.min(10000, left()), maxTokens: 600, temperature: 0
     });
     if (!c.ok) continue;
-    const parsed = parsePrices(extractAnswer(c.json));
+    let parsed = parsePrices(extractAnswer(c.json));
     if (!parsed) continue;
     if (parsed.other) return null; // سؤال عن جهاز تاني: ما نضيفش قسم تكلفة
+    // بوابة «سوق»: رقم مش موجود في نتائج البحث = اختراع، والسطر بيتتشال — ومفيش «سوق» من غير grounding
+    parsed = verifyAgainstResearch(parsed, found);
+    if (!parsed) continue;
     parsed.source = parsed.source === 'سوق' && g.grounded ? 'سوق' : 'تقدير';
     parsed.sites = parsed.source === 'سوق' ? g.sites : [];
     if (parsed.parts.size || parsed.self || parsed.soft) return parsed;
