@@ -10,7 +10,10 @@ export const robotsTxt = (origin) =>
 export const GOOGLE_VERIFY_PATH = '/googlee174a4bc68f7692d.html';
 export const googleVerify = () => text('google-site-verification: googlee174a4bc68f7692d.html', 'text/html');
 
-const PAGES = [
+// تاريخ آخر تعديل محتوى حقيقي — لازم يتحدث مع أي تعديل محتوى (ممنوع تاريخ متخمَّن)
+const LASTMOD = '2026-12-20';
+
+export const PAGES = [
   '/',
   '/guides/',
   '/guides/charging',
@@ -35,7 +38,7 @@ const PAGES = [
 
 export const sitemapXml = (origin) =>
   text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-    PAGES.map((p) => '  <url><loc>' + origin + p + '</loc></url>\n').join('') + '</urlset>\n', 'application/xml');
+    PAGES.map((p) => '  <url><loc>' + origin + p + '</loc><lastmod>' + LASTMOD + '</lastmod></url>\n').join('') + '</urlset>\n', 'application/xml');
 
 // بيضيف canonical ورابط صورة المشاركة للصفحة الرئيسية. لو حصل أي خطأ، الصفحة الأصلية بترجع زي ما هي.
 export async function withSeoTags(request, env, origin) {

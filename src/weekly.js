@@ -61,6 +61,11 @@ async function confirm(KEY, c, env) {
 }
 
 export async function weeklyUpdate(env) {
+  // وكيل السيو — معزول ديناميكيًا: أي عطل فيه مش بيقعش التحديث الأسبوعي ولا الموقع
+  try {
+    const { weeklySeoRun } = await import('./agents/seo-agent.js');
+    await weeklySeoRun(env);
+  } catch (e) { console.log('[weekly] seo-agent skipped:', e && e.message); }
   const KEY = env.GEMINI_API_KEY;
   if (!KEY || !env.FEEDBACK) return { ok: false, reason: 'config' };
   const auto = env.AUTO_ADD_MODELS !== 'off';

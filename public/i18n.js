@@ -1,13 +1,10 @@
-// اللغة: تلقائي حسب لغة جهاز العميل، وزرار صغير فوق للتبديل. الاختيار بيتحفظ.
+// اللغة: الافتراضي عربي للكل، والإنجليزي اختيار صريح (زرار التبديل أو ?lang=en). الاختيار بيتحفظ.
 (function () {
   var KEY = 'dfp_lang_v1', lang = null, q = location.search.match(/[?&]lang=(ar|en)/);
   try { if (q) localStorage.setItem(KEY, q[1]); lang = localStorage.getItem(KEY); } catch (_) {}
   if (q) lang = q[1];
-  if (lang !== 'ar' && lang !== 'en') {
-    var bot = /bot|crawl|spider|slurp|facebookexternalhit|whatsapp|lighthouse/i.test(navigator.userAgent);
-    var nav = (navigator.languages && navigator.languages[0]) || navigator.language || 'ar';
-    lang = bot || /^ar/i.test(nav) ? 'ar' : 'en';
-  }
+  // الافتراضي عربي للكل (بدون أي كشف خاص بالبوتات — ممنوع cloaking) والإنجليزي اختيار صريح
+  if (lang !== 'ar' && lang !== 'en') lang = 'ar';
   var EN = lang === 'en';
   var D = {
  "الاقتراحات والشكاوي": "Suggestions and complaints",
@@ -250,6 +247,24 @@
     }
   }
 
+  // اتساق metadata كامل في وضع EN: العنوان والوصف والـ og والـ JSON-LD بتتترجم مع بعض (مفيش عنوان إنجليزي مع وصف عربي)
+  function syncEnMeta() {
+    try {
+      var set = function (sel, val) { var el = document.querySelector(sel); if (el) el.setAttribute('content', val); };
+      set('meta[name="description"]', 'Know the cause of your phone problem and how to fix it: screen, battery, charging, network, camera and software. Phone fault diagnosis in English for Samsung, iPhone, Xiaomi, Oppo, Realme and more.');
+      set('meta[property="og:title"]', 'DOOZ FIX PHONE | Phone fault diagnosis and fixes');
+      set('meta[property="og:description"]', 'Know the cause of your phone problem and how to fix it: screen, battery, charging, network, camera and software. Phone fault diagnosis in English.');
+      set('meta[property="og:locale"]', 'en_US');
+      var ld = document.querySelector('script[type="application/ld+json"]');
+      if (ld && ld.textContent) {
+        var j = JSON.parse(ld.textContent);
+        j.description = 'Know the cause of your phone problem and how to fix it: screen, battery, charging, network, camera and software.';
+        j.inLanguage = 'en';
+        ld.textContent = JSON.stringify(j);
+      }
+    } catch (_) {}
+  }
+
   function addToggle() {
     var b = document.createElement('button');
     b.id = 'langBtn'; b.type = 'button';
@@ -269,6 +284,7 @@
     var tpl = document.getElementById('en'), main = document.querySelector('main');
     if (EN && tpl && main) { main.innerHTML = tpl.innerHTML; if (tpl.dataset.title) document.title = tpl.dataset.title; }
     if (EN && !tpl && /[\u0600-\u06FF]/.test(document.title)) document.title = 'DOOZ FIX PHONE | Phone fault diagnosis and fixes';
+    if (EN) syncEnMeta();
     addToggle();
   });
   // الصفحة الرئيسية: بنترجم أول بأول (القوايم والرسائل بتتبني بالسكريبت)
