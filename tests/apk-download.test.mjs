@@ -1,5 +1,5 @@
-// زرار تحميل التطبيق: الرابط الثابت + تاريخ التحديث + رسائل الأمان والترجمة.
-// فحص حقايق ثابتة على الملفات (بدون شبكة) — أي تغيير في الرابط أو غياب الترجمة = فشل.
+// زرار تحميل التطبيق المختصر: كلمتين بس + رابط ثابت، بدون كلام مزدحم.
+// فحص حقايق ثابتة على الملفات (بدون شبكة) — أي رجوع للزحامة أو غياب الترجمة = فشل.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -9,26 +9,41 @@ const i18n = readFileSync('public/i18n.js', 'utf8');
 
 const APK_URL = 'https://github.com/fahdoozsource/app-fix-phone/releases/download/apk-latest/DooZ-FIX-PHONE.apk';
 
-test('رابط التحميل الثابت apk-latest موجود في الصفحة', () => {
+test('رابط التحميل الثابت apk-latest موجود في الزرار', () => {
   assert.ok(html.includes(APK_URL), 'APK download URL missing from index.html');
 });
 
-test('تاريخ آخر تحديث بييجي من GitHub API وبيختفي عند الفشل', () => {
-  assert.ok(html.includes('/releases/tags/apk-latest'), 'release API endpoint missing');
-  assert.ok(/catch\(function \(\) \{ dateEl\.hidden = true; \}\)/.test(html), 'date must hide on fetch failure');
+test('الزرار مختصر: كلمتين بس (حمّل التطبيق) بدون عناوين أو فقرات', () => {
+  const m = html.match(/<a id="getApp"[^>]*>([^<]*)<\/a>/);
+  assert.ok(m, 'getApp button (<a id="getApp">) missing');
+  assert.equal(m[1].trim(), '⬇ حمّل التطبيق', 'button text must be exactly the short label');
+  // ممنوع يرجع الكلام القديم المزدحم
+  for (const gone of ['تطبيق التشخيص المباشر', 'apk-note', 'apkAlt', 'apkDate', 'فعّل التثبيت من المتصفح']) {
+    assert.ok(!html.includes(gone), `clutter must stay removed: ${gone}`);
+  }
 });
 
-test('رسالة الأمان (تفعيل التثبيت) موجودة في الصفحة', () => {
-  assert.ok(html.includes('فعّل التثبيت من المتصفح'), 'safety note missing');
+test('مكان الزرار محسّن: تحت شعار ووصف الهيدر مباشرة قبل الفورم', () => {
+  const heroIdx = html.indexOf('<div class="head">');
+  const btnIdx = html.indexOf('id="getApp"');
+  const setupIdx = html.indexOf('<div id="setup">');
+  assert.ok(heroIdx >= 0 && btnIdx > heroIdx, 'button should come after the hero header start');
+  assert.ok(setupIdx > btnIdx, 'button should sit right before the device form (better placement)');
 });
 
-test('الزرار لأجهزة أندرويد والباقي بيظهره شرح — والقسم مخفي في وضع المحادثة', () => {
-  assert.ok(html.includes('apkAlt') && html.includes('android'), 'non-Android explanation/detection missing');
+test('مفيش سكريبت تاريخ أو كشف أجهزة — الزرار شغال للكل بدون JS', () => {
+  assert.ok(!html.includes('/releases/tags/apk-latest'), 'GitHub date-fetch script must stay removed');
+  assert.ok(!html.includes('apkBtn'), 'old apkBtn script/element must stay removed');
+});
+
+test('الزرار مخفي في وضع المحادثة', () => {
   assert.ok(html.includes('body.chatting #getApp'), 'getApp must hide while chatting');
 });
 
-test('ترجمات القسم موجودة في i18n (عربي/إنجليزي)', () => {
-  for (const en of ['Live diagnostics app', 'Download the Android app (APK)', 'App last updated', 'allow installation from the browser', 'Download the app']) {
-    assert.ok(i18n.includes(en), `i18n missing: ${en}`);
+test('ترجمات الزرار موجودة في i18n (عربي/إنجليزي) والقديمة محذوفة', () => {
+  assert.ok(i18n.includes('"⬇ حمّل التطبيق": "⬇ Download the app"'), 'button label translation missing');
+  assert.ok(i18n.includes('"تحميل التطبيق": "Download the app"'), 'aria-label translation missing');
+  for (const gone of ['App last updated', 'Live diagnostics app', 'allow installation from the browser']) {
+    assert.ok(!i18n.includes(gone), `old i18n entries must stay removed: ${gone}`);
   }
 });

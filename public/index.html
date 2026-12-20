@@ -262,14 +262,23 @@ body.chatting .site-foot { display: none; }
 html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
 #ownerBadge { text-align: center; font-size: 12px; margin: 4px 0; color: var(--cyan); }
 #ownerBadge.bad { color: var(--amber); }
-/* زرار تحميل التطبيق (APK) */
-#getApp { margin: 12px 0; padding: 14px 16px; border: 1px solid rgba(34, 211, 238, .35); border-radius: 16px; text-align: center; }
-#getApp h2 { margin: 0 0 6px; font-size: 17px; }
-#getApp p { margin: 6px 0; }
-.apk-btn { display: inline-block; padding: 12px 22px; border-radius: 12px; font-weight: 700; color: #06101f !important; background: linear-gradient(90deg, var(--cyan), var(--violet)); text-decoration: none; }
-.apk-btn:hover { transform: translateY(-1px); }
-#apkDate { color: var(--muted); font-size: 13px; }
-.apk-note { color: var(--muted); font-size: 13px; line-height: 1.8; }
+/* زرار تحميل التطبيق — مختصر ومنظم بدون زحامة */
+#getApp {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px auto 0;
+  padding: 11px 24px;
+  border-radius: 999px;
+  background: rgba(34, 211, 238, .12);
+  border: 1px solid rgba(34, 211, 238, .35);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: 0.2s;
+}
+#getApp:hover { background: rgba(34, 211, 238, .22); transform: translateY(-1px); }
 body.chatting #getApp { display: none; }
 </style>
 </head>
@@ -294,34 +303,9 @@ body.chatting #getApp { display: none; }
     <h1 class="brand vh">DOOZ FIX PHONE</h1>
     <div class="tagline">لتشخيص مشاكل وأعطال الهواتف</div>
     <p>اشرح مشكلة موبايلك واعرف السبب والحل في دقايق</p>
+    <!-- تحميل التطبيق: زرار مختصر — الرابط ثابت وكل بناء ناجح على main بيكتب فوق إصدار apk-latest -->
+    <a id="getApp" href="https://github.com/fahdoozsource/app-fix-phone/releases/download/apk-latest/DooZ-FIX-PHONE.apk" aria-label="تحميل التطبيق" rel="noopener">⬇ حمّل التطبيق</a>
   </div>
-
-  <!-- تحميل التطبيق: الرابط ثابت — كل بناء ناجح على main بيكتب فوق إصدار apk-latest -->
-  <section id="getApp" aria-label="تحميل التطبيق">
-    <h2>تطبيق التشخيص المباشر</h2>
-    <p>حمّل التطبيق واعمل فحص مباشر لجهازك (بطارية، بصمة، كاميرا، مايك) والنتيجة تروح للتحليل العميق.</p>
-    <a id="apkBtn" class="apk-btn" href="https://github.com/fahdoozsource/app-fix-phone/releases/download/apk-latest/DooZ-FIX-PHONE.apk" rel="noopener">⬇ تحميل التطبيق (APK) لأندرويد</a>
-    <p id="apkDate" hidden></p>
-    <p id="apkAlt" hidden>التطبيق متاح لأجهزة أندرويد بس. لو عندك جهاز أندرويد، افتح الصفحة دي منه ونزّل التطبيق.</p>
-    <p class="apk-note">لو ظهرت رسالة أمان، فعّل التثبيت من المتصفح — ده إجراء أمان طبيعي في أندرويد، ومفيش طريقة تتجنبه.</p>
-  </section>
-  <script>
-    (function () {
-      var btn = document.getElementById('apkBtn'), dateEl = document.getElementById('apkDate'), alt = document.getElementById('apkAlt');
-      if (!btn) return;
-      if (!/android/i.test(navigator.userAgent)) { btn.hidden = true; dateEl.hidden = true; alt.hidden = false; return; }
-      fetch('https://api.github.com/repos/fahdoozsource/app-fix-phone/releases/tags/apk-latest')
-        .then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); })
-        .then(function (j) {
-          var t = j.published_at || '';
-          (j.assets || []).forEach(function (a) { if (a.updated_at && a.updated_at > t) t = a.updated_at; });
-          if (!t) return;
-          dateEl.textContent = (window.T ? window.T('آخر تحديث للتطبيق') : 'آخر تحديث للتطبيق') + ': ' + t.slice(0, 10);
-          dateEl.hidden = false;
-        })
-        .catch(function () { dateEl.hidden = true; });
-    })();
-  </script>
 
   <div id="setup">
     <label for="brand">الماركة</label>
