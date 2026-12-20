@@ -76,6 +76,15 @@
     margin: 4px 0 10px; font-size: 13px; color: var(--muted); letter-spacing: .02em;
   }
   .head p { margin: 0; color: var(--text); opacity: .85; font-size: 14px; }
+  /* كلمتين جذابة للتطبيق: بارزة من غير زحامة */
+  .app-hook { margin: 12px auto 0; display: inline-flex; flex-direction: column; align-items: center; gap: 3px; }
+  .app-hook b {
+    font-size: 19px; letter-spacing: .02em;
+    background: linear-gradient(90deg, var(--cyan), var(--violet) 55%, var(--pink));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .app-hook span { font-size: 12.5px; color: var(--muted); }
+  body.chatting .app-hook { display: none; }
   label { display: block; margin: 14px 0 6px; font-weight: bold; font-size: 14px; color: var(--muted); }
   .opt {
     display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 999px;
@@ -303,6 +312,7 @@ body.chatting #getApp { display: none; }
     <h1 class="brand vh">DOOZ FIX PHONE</h1>
     <div class="tagline">لتشخيص مشاكل وأعطال الهواتف</div>
     <p>اشرح مشكلة موبايلك واعرف السبب والحل في دقايق</p>
+    <div class="app-hook"><b>تشخيص أدق</b><span>حمّل التطبيق وفحص موبايلك من جوه</span></div>
     <!-- تحميل التطبيق: زرار مختصر — الرابط ثابت وكل بناء ناجح على main بيكتب فوق إصدار apk-latest -->
     <a id="getApp" href="https://github.com/fahdoozsource/app-fix-phone/releases/download/apk-latest/DooZ-FIX-PHONE.apk" aria-label="تحميل التطبيق" rel="noopener">⬇ حمّل التطبيق</a>
   </div>

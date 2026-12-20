@@ -20,6 +20,8 @@
  "هاتف آخر": "Other phone",
  "لتشخيص مشاكل وأعطال الهواتف": "Phone problem and fault diagnosis",
  "اشرح مشكلة موبايلك واعرف السبب والحل في دقايق": "Describe your phone problem and learn the cause and fix in minutes",
+ "تشخيص أدق": "More accurate diagnosis",
+ "حمّل التطبيق وفحص موبايلك من جوه": "Get the app and check your phone from the inside",
  "الماركة": "Brand",
  "الموديل": "Model",
  "إعلان": "Ad",
