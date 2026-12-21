@@ -119,7 +119,7 @@ test('page: shield UI files exist with complete AR/EN strings', () => {
   assert.deepEqual(keysOf(arBlock), keysOf(enBlock), 'AR and EN keys must match exactly');
 });
 
-test('page: worker routes wired (shield page + api + researcher trigger)', { skip: 'bisect in progress' }, () => {
+test('page: worker routes wired (shield page + api + researcher trigger)', () => {
   const worker = fs.readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
   const routes = fs.readFileSync(new URL('../src/shield/routes.js', import.meta.url), 'utf8');
   const wrangler = fs.readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');

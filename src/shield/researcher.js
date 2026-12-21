@@ -6,7 +6,9 @@ import { saveThreats, addRules, saveResearchReport, getThreats, getRules } from 
 import { selfAudit } from './guardian.js';
 import { sendMail } from '../mailer.js';
 
-const FETCH_OPTS = { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'DoozShield-Researcher/1.0' } };
+// ملاحظة أمانة: الاختيارات تتولد وقت الاستدعاء بس — أي timer أو side-effect على مستوى
+// الموديول بيأخر idle الـisolate وبيوقع بناء Workers Builds (health-check بعد النشر).
+const fetchOpts = () => ({ signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'DoozShield-Researcher/1.0' } });
 
 function parseJsonSafe(text) {
   const m = String(text || '').match(/[\[{][\s\S]*[\]}]/);
@@ -164,7 +166,7 @@ export async function shieldDailyResearch(env) {
 
   // المصادر المباشرة (قراءة نصية محدودة — رخيصة على حدود CPU)
   await grab('cisa_kev', async () => {
-    const res = await fetch('https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json', FETCH_OPTS);
+    const res = await fetch('https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json', fetchOpts());
     const text = (await res.text().catch(() => '')).slice(0, 3 * 1024 * 1024);
     const items = parseKevText(text, weekAgo);
     items.forEach((t) => allThreats.push(t));
@@ -172,7 +174,7 @@ export async function shieldDailyResearch(env) {
   });
 
   await grab('urlhaus', async () => {
-    const res = await fetch('https://urlhaus-api.abuse.ch/v1/urls/recent/', FETCH_OPTS);
+    const res = await fetch('https://urlhaus-api.abuse.ch/v1/urls/recent/', fetchOpts());
     const text = (await res.text().catch(() => '')).slice(0, 1536 * 1024);
     const r = parseUrlhausText(text);
     r.threats.forEach((t) => allThreats.push(t));
@@ -181,7 +183,7 @@ export async function shieldDailyResearch(env) {
   });
 
   await grab('openphish', async () => {
-    const res = await fetch('https://openphish.com/feed.txt', FETCH_OPTS);
+    const res = await fetch('https://openphish.com/feed.txt', fetchOpts());
     const r = parseOpenPhish(await res.text().catch(() => ''));
     r.threats.forEach((t) => allThreats.push(t));
     r.rules.forEach((x) => allRules.push(x));
@@ -190,7 +192,7 @@ export async function shieldDailyResearch(env) {
 
   await grab('nvd', async () => {
     const d = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().replace(/\.\d+Z$/, '.000Z');
-    const res = await fetch('https://services.nvd.nist.gov/rest/json/cves/2.0?pubStartDate=' + encodeURIComponent(d) + '&keywordSearch=android&resultsPerPage=12', FETCH_OPTS);
+    const res = await fetch('https://services.nvd.nist.gov/rest/json/cves/2.0?pubStartDate=' + encodeURIComponent(d) + '&keywordSearch=android&resultsPerPage=12', fetchOpts());
     const items = parseNvd(await res.json().catch(() => null));
     items.forEach((t) => allThreats.push(t));
     return { count: items.length };
