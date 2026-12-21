@@ -16,8 +16,8 @@
       urlLabel: 'الرابط اللي عايز تفحصه',
       probeLabel: 'فحص مباشر للصفحة (آمن)',
       scanUrlBtn: 'افحص الرابط',
-      fileLabel: 'الملف (أقصى 5MB)',
-      fileHint: 'الملف بيتحلل محليًا على السيرفر في عزل تام — ما بيشتغلش أبدًا، وما بيتخزنش.',
+      fileLabel: 'الملف (APK/ZIP بأي حجم — غيرهما أقصى 5MB)',
+      fileHint: 'ملفات APK بتتقري محليًا على جهازك (الهيكل + الصلاحيات + عيّنات الكود) — الجزء الصغير ده بس اللي بيتبعت للتحليل، والملف نفسه ما بيشتغلش وما بيتخزنش أبدًا.',
       scanFileBtn: 'افحص الملف',
       busy: 'جاري الفحص...',
       errorNet: 'حصلت مشكلة في الاتصال. حاول تاني.',
@@ -55,8 +55,8 @@
       urlLabel: 'The link you want to scan',
       probeLabel: 'Live page probe (safe)',
       scanUrlBtn: 'Scan link',
-      fileLabel: 'File (max 5MB)',
-      fileHint: 'The file is analyzed in full isolation on the server — never executed, never stored.',
+      fileLabel: 'File (APK/ZIP any size — others max 5MB)',
+      fileHint: 'APK files are read locally on your device (structure + permissions + code samples) — only that small extract is sent for analysis; the file itself is never executed or stored.',
       scanFileBtn: 'Scan file',
       busy: 'Scanning...',
       errorNet: 'Could not connect. Please try again.',
@@ -211,29 +211,56 @@
     }
   }
 
+  function b64Encode(u8) {
+    let bin = '';
+    for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+
   async function scanFile() {
     const f = $('file-input').files[0];
     if (!f) return;
-    if (f.size > 5 * 1024 * 1024) {
-      showError(lang === 'ar' ? 'الملف أكبر من 5MB.' : 'File is larger than 5MB.');
-      return;
-    }
+    const L = t();
     showBusy(true);
     try {
+      const zipFamily = /\.(apk|zip|apks|xapk|jar|aab)$/i.test(f.name) || f.size > 5 * 1024 * 1024;
+      if (zipFamily && typeof DoozApkExtract !== 'undefined') {
+        // مسار الأجزاء: الملف بيتقري على الجهاز وبتتبعت عيّنات صغيرة فقط (جسم JSON ≤8MB زي الحد المعتاد)
+        const parts = await DoozApkExtract.extractApkParts(f);
+        if (parts && (parts.manifest || parts.dex.length || parts.entries.length)) {
+          const v = await api('/api/shield/scan-apk', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              name: f.name, size: parts.size, sha256: parts.sha256,
+              entries: parts.entries, entryCount: parts.entries.length, hasLib: parts.hasLib,
+              manifest: parts.manifest ? b64Encode(parts.manifest) : null,
+              dex: parts.dex.map((d) => ({ name: d.name, data: b64Encode(d.data) })),
+              certs: parts.certs.map((c) => ({ name: c.name, data: b64Encode(c.data) }))
+            })
+          });
+          showBusy(false);
+          renderResult(v);
+          return;
+        }
+      }
+      if (f.size > 5 * 1024 * 1024) {
+        showBusy(false);
+        showError(lang === 'ar' ? 'الملف ده مش APK/ZIP صالح وفوق 5MB — جرب لينك بدل منه.' : 'Not a valid APK/ZIP and larger than 5MB — try scanning its link instead.');
+        return;
+      }
+      // الملفات الصغيرة: فحص كامل زي ما هو
       const buf = await f.arrayBuffer();
-      let bin = '';
-      const bytes = new Uint8Array(buf);
-      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       const v = await api('/api/shield/scan-file', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: f.name, content: btoa(bin) })
+        body: JSON.stringify({ name: f.name, content: b64Encode(new Uint8Array(buf)) })
       });
       showBusy(false);
       renderResult(v);
     } catch (_) {
       showBusy(false);
-      showError(t().errorNet);
+      showError(L.errorNet);
     }
   }
 
@@ -254,13 +281,17 @@
       sev.className = 'sev ' + th.severity;
       sev.textContent = L.sev[th.severity] || th.severity;
       const title = document.createElement('strong');
-      title.textContent = th.title;
+      title.textContent = (lang === 'ar' ? (th.title_ar || th.title) : (th.title_en || th.title)) || th.title || '';
       head.appendChild(sev);
       head.appendChild(title);
       div.appendChild(head);
       const what = document.createElement('p');
-      what.textContent = (lang === 'ar' ? th.what : th.defense) || th.what || '';
+      what.textContent = (lang === 'ar' ? (th.what_ar || th.what) : (th.what_en || th.what)) || th.what || '';
       div.appendChild(what);
+      const def = document.createElement('p');
+      def.className = 'src';
+      def.textContent = (lang === 'ar' ? (th.defense_ar || th.defense) : (th.defense_en || th.defense)) || '';
+      if (def.textContent) div.appendChild(def);
       const src = document.createElement('p');
       src.className = 'src';
       src.textContent = th.source || '';

@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 // توافق Node قديم في بيئات البناء (globalThis.crypto ناقص قبل 19)
 if (!globalThis.crypto?.subtle) globalThis.crypto = webcrypto;
-import { scanFile, parseZip, extractPermissionStrings, dexStrings, sha256Hex } from '../src/shield/fileScanner.js';
+import { scanFile, scanApkParts, parseZip, extractPermissionStrings, dexStrings, sha256Hex } from '../src/shield/fileScanner.js';
+import { createRequire } from 'node:module';
 
 // بناء ZIP مينيمال (stored) — الكود ما بيتحققش من CRC فعلًا
 function buildZip(entries) {
@@ -155,4 +156,69 @@ test('file: researcher rules add findings', async () => {
   ]);
   const v = await scanFile(apk, 'x.apk', { rules: [{ kind: 'string', value: 'evil-signature-string', note: 'unit', severity: 'high', source: 'unit' }] });
   assert.ok(v.findings.some((f) => f.key === 'rule-string'));
+});
+
+
+test('apk-parts: client-extracted parts verdict == full scan (same evidence & score)', async () => {
+  const apk = buildZip([
+    { name: 'AndroidManifest.xml', data: MANIFEST },
+    { name: 'classes.dex', data: concat(utf16le('Lcom/x; Runtime.getRuntime().exec pm install https://evil.example.com/c2')) },
+    { name: 'META-INF/CERT.RSA', data: new Uint8Array([1, 2, 3]) },
+    { name: 'lib/arm64-v8a/libx.so', data: new Uint8Array([0x7f, 0x45]) }
+  ]);
+  const zip = await parseZip(apk);
+  const parts = {
+    size: apk.length,
+    sha256: await sha256Hex(apk),
+    entries: zip.entries.map((e) => e.name),
+    entryCount: zip.entries.length,
+    hasLib: zip.hasLib,
+    manifest: zip.manifest,
+    dex: zip.dex.map((d) => ({ name: d.name, data: d.data })),
+    certs: zip.certs.map((c) => ({ name: c.name, data: c.data }))
+  };
+  const full = await scanFile(apk, 'v1.apk');
+  const part = await scanApkParts(parts, 'v1.apk');
+  assert.equal(part.verdict, full.verdict);
+  assert.equal(part.score, full.score);
+  assert.equal(part.meta.sampled, true);
+  assert.equal(full.meta.sampled, false);
+  assert.equal(part.meta.sha256, full.meta.sha256);
+  assert.equal(part.meta.sha256_source, 'client-local');
+  assert.ok(part.meta.permissions.some((p) => p.endsWith('SEND_SMS')));
+  const keys = (v) => v.evidence.map((e) => e.key).sort();
+  assert.deepEqual(keys(part).filter((k) => k !== 'sampled-scan'), keys(full));
+});
+
+test('apk-parts: honest labeling when no client sha256', async () => {
+  const part = await scanApkParts({ size: 100, entries: ['a'], manifest: MANIFEST, dex: [{ name: 'classes.dex', data: new Uint8Array(10) }] }, 'x.apk');
+  assert.equal(part.meta.sha256, 'غير متاح');
+  assert.equal(part.meta.sha256_source, 'unavailable');
+});
+
+test('apkExtract: browser extractor round-trips (manifest/dex/certs/sha256/hasLib)', async () => {
+  const require = createRequire(import.meta.url);
+  require('../public/shield/apkExtract.js'); // يحمّل القارئ (CJS أو ESM — الاتنين بيظبطوا)
+  const { extractApkParts } = globalThis.DoozApkExtract;
+  const apk = buildZip([
+    { name: 'AndroidManifest.xml', data: MANIFEST },
+    { name: 'classes.dex', data: concat(utf16le('hello https://cdn.example.net/x Runtime.getRuntime().exec')) },
+    { name: 'classes2.dex', data: concat(utf16le('secondary dex data')) },
+    { name: 'META-INF/CERT.RSA', data: new Uint8Array([9, 9, 9, 9]) },
+    { name: 'lib/arm64-v8a/liby.so', data: new Uint8Array([0x7f]) }
+  ]);
+  const parts = await extractApkParts(new Blob([apk]));
+  assert.ok(parts, 'extracted');
+  const zip = await parseZip(apk);
+  assert.equal(parts.entries.length, zip.entries.length);
+  assert.deepEqual([...parts.manifest], [...zip.manifest]);
+  assert.equal(parts.dex.length, 2);
+  assert.ok(parts.dex[0].data.length > 0);
+  assert.equal(parts.certs.length, 1);
+  assert.equal(parts.sha256, await sha256Hex(apk));
+  assert.equal(parts.hasLib, true);
+  // والاستخراج → scanApkParts يدي نفس نتيجة الفحص الكامل
+  const verdict = await scanApkParts({ ...parts, entryCount: parts.entries.length }, 'y.apk');
+  const full = await scanFile(apk, 'y.apk');
+  assert.equal(verdict.verdict, full.verdict);
 });

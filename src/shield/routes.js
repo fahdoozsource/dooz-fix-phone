@@ -3,7 +3,7 @@
 import { jsonResponse, readJsonLimited, bodyError } from '../api.js';
 import { rateLimited, tooMany } from '../agents/watchdog.js';
 import { scanUrl } from './urlScanner.js';
-import { scanFile } from './fileScanner.js';
+import { scanFile, scanApkParts } from './fileScanner.js';
 import { analyzeWithAgent } from '../agents/shield-analyst.js';
 import { saveReport, getReport, listReports, getThreats, getStatus, getRules, getAudit } from './store.js';
 import { shieldDailyResearch } from './researcher.js';
@@ -92,6 +92,48 @@ export async function handleShield(request, env, ctx, url) {
     try { bytes = decodeBase64(data.content); } catch (_) { return jsonResponse({ error: 'ملف غير صالح', code: 'bad_file', retry: false }, 400); }
     const rules = await getRules(env).catch(() => []);
     const verdict = await scanFile(bytes, name, { rules });
+    const out = await withAgentText(env, verdict);
+    ctx.waitUntil(saveReport(env, { subject: out.subject, kind: 'file', verdict: out.verdict, score: out.score, attack_types: out.attack_types, evidence: out.evidence, recommendations: out.recommendations, meta: out.meta }));
+    return jsonResponse(out);
+  }
+
+  // فحص APK بأي حجم: العميل بيقري الملف محليًا ويبعت أجزاء محدودة (جسم JSON ≤8MB زي الحد المعتاد)
+  if (path === '/api/shield/scan-apk' && request.method === 'POST') {
+    if (rateLimited(request, 'shieldScan')) return tooMany();
+    let data = {};
+    try { data = await readJsonLimited(request); } catch (e) { return bodyError(e, { error: 'بيانات غير صحيحة', code: 'bad', retry: false }); }
+    const name = String(data.name || 'file').slice(0, 200);
+    const scr = screenRequest(request, name);
+    if (scr.blocked) {
+      ctx.waitUntil(auditRequest(request, env, { blocked: true, findings: scr.findings.map((f) => f.key) }));
+      return jsonResponse({ error: 'forbidden', code: 'blocked' }, 403);
+    }
+    const tryDecode = (b64, cap) => {
+      if (!b64) return null;
+      try {
+        const u = decodeBase64(b64);
+        return u.length && u.length <= cap ? u : null;
+      } catch (_) { return null; }
+    };
+    const parts = {
+      size: Number(data.size) || 0,
+      sha256: String(data.sha256 || ''),
+      entries: (Array.isArray(data.entries) ? data.entries : []).slice(0, 1500).map((e) => String(e).slice(0, 200)),
+      entryCount: Number(data.entryCount) || (Array.isArray(data.entries) ? data.entries.length : 0),
+      hasLib: !!data.hasLib,
+      manifest: tryDecode(data.manifest, 2 * 1024 * 1024),
+      dex: (Array.isArray(data.dex) ? data.dex : []).slice(0, 3)
+        .map((d) => ({ name: String((d && d.name) || 'classes.dex').slice(0, 60), data: tryDecode(d && d.data, 2 * 1024 * 1024) }))
+        .filter((d) => d.data),
+      certs: (Array.isArray(data.certs) ? data.certs : []).slice(0, 2)
+        .map((c) => ({ name: String((c && c.name) || 'cert').slice(0, 80), data: tryDecode(c && c.data, 128 * 1024) }))
+        .filter((c) => c.data)
+    };
+    if (!parts.manifest && !parts.dex.length && !parts.entries.length) {
+      return jsonResponse({ error: 'ملف غير صالح', code: 'bad_file', retry: false }, 400);
+    }
+    const rules = await getRules(env).catch(() => []);
+    const verdict = await scanApkParts(parts, name, { rules });
     const out = await withAgentText(env, verdict);
     ctx.waitUntil(saveReport(env, { subject: out.subject, kind: 'file', verdict: out.verdict, score: out.score, attack_types: out.attack_types, evidence: out.evidence, recommendations: out.recommendations, meta: out.meta }));
     return jsonResponse(out);

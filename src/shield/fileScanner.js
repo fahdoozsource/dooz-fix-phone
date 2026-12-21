@@ -181,6 +181,62 @@ function rulesFindings(rules, perms, dexText) {
   return { findings, attackTypes: [...attackTypes] };
 }
 
+// ── النواة المشتركة لتحليل APK (تتستخدم من الفحص الكامل ومن فحص الأجزاء المستخرجة) ──
+async function apkVerdict({ name, size, sha, perms, dexInfo, certs, hasLib, entryCount, rules, sampled }) {
+  const findings = [];
+  const attackTypes = new Set();
+  const add = (key, weight, detail, ar, en) => findings.push({ key, weight, detail, ar, en });
+
+  const pf = permFindings(perms);
+  findings.push(...pf.findings);
+  pf.attackTypes.forEach((t) => attackTypes.add(t));
+
+  if (!certs.length) {
+    add('unsigned', 10, 'no META-INF signature', 'التطبيق من غير توقيع ظاهر (أقل موثوقية)', 'App has no visible signature (less trustworthy)');
+  } else {
+    for (const c of certs.slice(0, 2)) {
+      const fp = await sha256Hex(c.data);
+      add('signature', 0, c.name + ' sha256:' + fp.slice(0, 16), 'بصمة توقيع التطبيق: ' + fp.slice(0, 24), 'Signing-certificate fingerprint: ' + fp.slice(0, 24));
+    }
+  }
+  for (const dg of dexInfo.danger) {
+    add(dg.key, dg.weight, (dg.count || 1) + ' hits', dg.ar, dg.en);
+    attackTypes.add(dg.attack);
+  }
+  // سلوك سلسلة خبيثة: صلاحيات SMS + أوامر تنفيذ نظام = تروجان مؤكد
+  const sms = perms.some((p) => /\.SEND_SMS$|\.READ_SMS$|\.RECEIVE_SMS$/.test(p));
+  const exec = dexInfo.danger.some((d) => d.key === 'shell-exec');
+  if (sms && exec) {
+    add('behavior-chain', 18, 'SMS perms + exec commands', 'سلسلة سلوك خبيثة: صلاحيات رسائل + أوامر تنفيذ (تروجان)', 'Malicious behavior chain: SMS permissions + exec commands (trojan)');
+    attackTypes.add('trojan');
+  }
+
+  const rf = rulesFindings(rules, perms, dexInfo.sampleText || '');
+  findings.push(...rf.findings);
+  rf.attackTypes.forEach((t) => attackTypes.add(t));
+
+  if (sampled) {
+    add('sampled-scan', 0, 'client-extracted parts', 'التحليل: الهيكل الكامل + الصلاحيات + عيّنات الكود — الملف نفسه ما اتبعتش كامل وما بيتخزنش', 'Analysis: full structure + permissions + code samples — the full file is never uploaded or stored');
+  }
+
+  return buildVerdict({
+    subject: String(name || 'file').slice(0, 200),
+    kind: 'file',
+    findings,
+    attackTypes: [...attackTypes],
+    meta: {
+      sha256: sha || 'غير متاح',
+      sha256_source: sha ? (sampled ? 'client-local' : 'server') : 'unavailable',
+      size: size || 0,
+      apk: true,
+      entries: entryCount,
+      sampled: !!sampled,
+      permissions: perms.slice(0, 30),
+      urls: dexInfo.urls.slice(0, 10)
+    }
+  });
+}
+
 export async function scanFile(bytes, name, { rules = [] } = {}) {
   const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   if (b.length > MAX_FILE) {
@@ -201,53 +257,38 @@ export async function scanFile(bytes, name, { rules = [] } = {}) {
   const isElf = b[0] === 0x7f && b[1] === 0x45 && b[2] === 0x4c && b[3] === 0x46;
   const isPdf = b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46;
 
-  let zip = null;
-  let perms = [];
-  let dexInfo = { urls: [], danger: [] };
-
   if (isZipMagic) {
-    zip = await parseZip(b);
+    const zip = await parseZip(b);
     const isApk = !!(zip.manifest && zip.dex.length);
     if (isApk) {
-      perms = extractPermissionStrings(zip.manifest);
-      const pf = permFindings(perms);
-      findings.push(...pf.findings);
-      pf.attackTypes.forEach((t) => attackTypes.add(t));
-      if (!zip.certs.length) {
-        add('unsigned', 10, 'no META-INF signature', 'التطبيق من غير توقيع ظاهر (أقل موثوقية)', 'App has no visible signature (less trustworthy)');
-      } else {
-        for (const c of zip.certs.slice(0, 2)) {
-          const fp = await sha256Hex(c.data);
-          add('signature', 0, c.name + ' sha256:' + fp.slice(0, 16), 'بصمة توقيع التطبيق: ' + fp.slice(0, 24), 'Signing-certificate fingerprint: ' + fp.slice(0, 24));
-        }
-      }
+      const perms = extractPermissionStrings(zip.manifest);
+      const dexInfo = { urls: [], danger: [], sampleText: '' };
       for (const d of zip.dex.slice(0, 3)) {
         const info = dexStrings(d.data);
         dexInfo.urls.push(...info.urls);
         dexInfo.danger.push(...info.danger);
       }
-      for (const dg of dexInfo.danger) {
-        add(dg.key, dg.weight, (dg.count || 1) + ' hits', dg.ar, dg.en);
-        attackTypes.add(dg.attack);
-      }
-      // سلوك سلسلة خبيثة: صلاحيات SMS + أوامر تنفيذ نظام = تروجان مؤكد
-      const sms = perms.some((p) => /\.SEND_SMS$|\.READ_SMS$|\.RECEIVE_SMS$/.test(p));
-      const exec = dexInfo.danger.some((d) => d.key === 'shell-exec');
-      if (sms && exec) {
-        add('behavior-chain', 18, 'SMS perms + exec commands', 'سلسلة سلوك خبيثة: صلاحيات رسائل + أوامر تنفيذ (تروجان)', 'Malicious behavior chain: SMS permissions + exec commands (trojan)');
-        attackTypes.add('trojan');
-      }
-    } else if (zip.entries.length) {
+      dexInfo.sampleText = new TextDecoder('latin1').decode(b.subarray(0, Math.min(b.length, 512 * 1024)));
+      return apkVerdict({ name, size: b.length, sha, perms, dexInfo, certs: zip.certs, hasLib: zip.hasLib, entryCount: zip.entries.length, rules, sampled: false });
+    }
+    if (zip.entries.length) {
       add('zip-plain', 4, zip.entries.length + ' entries', 'ملف ZIP عادي (' + zip.entries.length + ' عنصر)', 'Plain ZIP archive (' + zip.entries.length + ' entries)');
     }
   } else if (isDexMagic) {
-    dexInfo = dexStrings(b);
+    const dexInfo = dexStrings(b);
     add('standalone-dex', 25, 'DEX file', 'ملف DEX مستقل (كود تنفيذي من مصدر غير معروف)', 'Standalone DEX file (executable code from unknown source)');
     attackTypes.add('riskware');
     for (const dg of dexInfo.danger) {
       add(dg.key, dg.weight, (dg.count || 1) + ' hits', dg.ar, dg.en);
       attackTypes.add(dg.attack);
     }
+    const rf = rulesFindings(rules, [], new TextDecoder('latin1').decode(b.subarray(0, Math.min(b.length, 512 * 1024))));
+    findings.push(...rf.findings);
+    rf.attackTypes.forEach((t) => attackTypes.add(t));
+    return buildVerdict({
+      subject: String(name || 'file').slice(0, 200), kind: 'file', findings, attackTypes: [...attackTypes],
+      meta: { sha256: sha, sha256_source: 'server', size: b.length, apk: false, entries: 0, permissions: [], urls: dexInfo.urls.slice(0, 10) }
+    });
   } else if (isElf) {
     add('native-binary', 15, 'ELF binary', 'ملف تنفيذي أصلي (من غير مصدر رسمي ما يتثبتش)', 'Native executable (do not run outside official sources)');
     attackTypes.add('riskware');
@@ -257,7 +298,7 @@ export async function scanFile(bytes, name, { rules = [] } = {}) {
     add('unknown-type', 3, String(name || '').slice(0, 60), 'نوع ملف غير معروف — اتأكد من المصدر', 'Unknown file type — verify the source');
   }
 
-  const rf = rulesFindings(rules, perms, new TextDecoder('latin1').decode(b.subarray(0, Math.min(b.length, 512 * 1024))));
+  const rf = rulesFindings(rules, [], new TextDecoder('latin1').decode(b.subarray(0, Math.min(b.length, 512 * 1024))));
   findings.push(...rf.findings);
   rf.attackTypes.forEach((t) => attackTypes.add(t));
 
@@ -267,13 +308,38 @@ export async function scanFile(bytes, name, { rules = [] } = {}) {
     findings,
     attackTypes: [...attackTypes],
     meta: {
-      sha256: sha,
-      size: b.length,
-      apk: !!(zip && zip.manifest && zip.dex.length),
-      entries: zip ? zip.entries.length : 0,
-      permissions: perms.slice(0, 30),
-      urls: dexInfo.urls.slice(0, 10)
+      sha256: sha, sha256_source: 'server', size: b.length,
+      apk: false, entries: 0, sampled: false,
+      permissions: [], urls: []
     }
+  });
+}
+
+// ── فحص الأجزاء المستخرجة محليًا (لملفات APK الكبيرة بأي حجم) ──
+// العميل بيقري الملف على جهازه (بلا كود تحميل كامل) ويبعت بس: قائمة العناصر +
+// الـManifest مفكوك + عيّنات من الـDEX + الشهادات + بصمة SHA-256 المحسوبة محليًا.
+// الحدود ما اتغيرتش: الجسم JSON لسه ≤8MB والحد المعتاد للفحص ما اتلمستش.
+export async function scanApkParts(parts, name, { rules = [] } = {}) {
+  const p = parts || {};
+  const perms = extractPermissionStrings(p.manifest);
+  const dexInfo = { urls: [], danger: [], sampleText: '' };
+  for (const d of (p.dex || []).slice(0, 3)) {
+    const info = dexStrings(d.data);
+    dexInfo.urls.push(...info.urls);
+    dexInfo.danger.push(...info.danger);
+    if (!dexInfo.sampleText) dexInfo.sampleText = new TextDecoder('latin1').decode((d.data || new Uint8Array(0)).subarray(0, 512 * 1024));
+  }
+  return apkVerdict({
+    name,
+    size: Number(p.size) || 0,
+    sha: /^[a-f0-9]{64}$/i.test(String(p.sha256 || '')) ? String(p.sha256) : '',
+    perms,
+    dexInfo,
+    certs: p.certs || [],
+    hasLib: !!p.hasLib,
+    entryCount: Number(p.entryCount != null ? p.entryCount : (p.entries || []).length) || 0,
+    rules,
+    sampled: true
   });
 }
 

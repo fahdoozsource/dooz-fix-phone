@@ -84,6 +84,10 @@ export async function saveThreats(env, threats) {
       title: String(t.title).slice(0, 200), type: String(t.type || 'other').slice(0, 40),
       severity: ['low', 'medium', 'high', 'critical'].includes(t.severity) ? t.severity : 'medium',
       what: String(t.what || '').slice(0, 600), defense: String(t.defense || '').slice(0, 600),
+      // حقول مزدوجة اللغات (من مترجم الباحث): الواجهة بتعرض حسب لغة الجهاز
+      title_ar: String(t.title_ar || '').slice(0, 200), title_en: String(t.title_en || '').slice(0, 200),
+      what_ar: String(t.what_ar || '').slice(0, 600), what_en: String(t.what_en || '').slice(0, 600),
+      defense_ar: String(t.defense_ar || '').slice(0, 600), defense_en: String(t.defense_en || '').slice(0, 600),
       source: String(t.source || '').slice(0, 160), added: t.added || Date.now()
     });
     if (out.length >= MAX_THREATS) break;

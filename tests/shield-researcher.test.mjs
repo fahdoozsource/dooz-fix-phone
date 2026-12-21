@@ -1,7 +1,7 @@
 // اختبارات الباحث: محللات المصادر + التقطيع لقواعد الكشف (بيانات جاهزة — بدون شبكة)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseKevText, parseUrlhausText, parseOpenPhish, parseNvd, distillRules } from '../src/shield/researcher.js';
+import { parseKevText, parseUrlhausText, parseOpenPhish, parseNvd, distillRules, mergeTranslations } from '../src/shield/researcher.js';
 
 test('kev: recent exploited vulns kept, old filtered (text scan)', () => {
   const text = JSON.stringify({
@@ -62,4 +62,24 @@ test('distill: keyword rules only for phishing/scam, no junk', () => {
   assert.ok(rules.length >= 1);
   assert.ok(rules.every((r) => r.kind === 'keyword' && r.value.length >= 5), 'rules must be meaningful keywords');
   assert.ok(!rules.some((r) => r.value === 'with' || r.value === 'from'), 'stop words excluded');
+});
+
+
+test('translate: mergeTranslations merges bilingual fields by index and keeps originals', () => {
+  const items = [
+    { title: 'CVE-1: X', what: 'English text', defense: 'حدّث فورًا' },
+    { title: 'Malware URL', what: 'Arabic text', defense: 'احجب' }
+  ];
+  mergeTranslations(items, [
+    { i: 0, title_ar: 'س١', title_en: 'T1', what_ar: 'وصف', what_en: 'Desc', defense_ar: 'دفاع', defense_en: 'Defend' },
+    { i: 1, title_ar: 'س٢' },
+    { i: 9, title_ar: 'خارج النطاق' }
+  ]);
+  assert.equal(items[0].title_ar, 'س١');
+  assert.equal(items[0].what_en, 'Desc');
+  assert.equal(items[0].defense_en, 'Defend');
+  assert.equal(items[0].title, 'CVE-1: X'); // الأصل محفوظ
+  assert.equal(items[1].title_ar, 'س٢');
+  assert.equal(items[1].what_en, undefined); // اللي مش موجود ما يتضافش
+  assert.equal(items.length, 2); // رقم خارج النطاق بيتجاهل
 });
