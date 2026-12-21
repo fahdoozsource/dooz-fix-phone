@@ -145,6 +145,53 @@ async function aiResearch(KEY, env) {
   return Array.isArray(arr) ? arr.filter((t) => t && t.title && t.type).slice(0, 8) : [];
 }
 
+// ── ترجمة التهديدات (عربي/إنجليزي) — المحتوى يبان بلغة الجهاز زي الموقع والأبلكيشن ──
+// دالة خالصة قابلة للاختبار: بتمزج الترجمات في العناصر بالترتيب/الرقم i.
+export function mergeTranslations(items, translations) {
+  for (const tr of translations || []) {
+    const it = items[Number(tr && tr.i)];
+    if (!it) continue;
+    for (const f of ['title_ar', 'title_en', 'what_ar', 'what_en', 'defense_ar', 'defense_en']) {
+      if (typeof tr[f] === 'string' && tr[f].trim()) it[f] = tr[f].trim().slice(0, 600);
+    }
+  }
+  return items;
+}
+
+async function translateThreats(env, items) {
+  if (!env.GEMINI_API_KEY || !items.length) return 0;
+  let done = 0;
+  for (let start = 0; start < items.length && start < 24; start += 12) {
+    const chunk = items.slice(start, start + 12);
+    const payload = chunk.map((t, j) => ({
+      i: start + j,
+      title: String(t.title || '').slice(0, 160),
+      what: String(t.what || '').slice(0, 500),
+      defense: String(t.defense || '').slice(0, 300)
+    }));
+    try {
+      const r = await callGemini(env.GEMINI_API_KEY, {
+        contents: [{
+          role: 'user',
+          parts: [{
+            text: 'These are security-threat entries. Translate/normalize each into BOTH Arabic and English.\n' +
+              'Return ONLY a JSON array with one object per input, keeping the same "i" values: ' +
+              '{"i":0,"title_ar":"...","title_en":"...","what_ar":"...","what_en":"...","defense_ar":"...","defense_en":"..."}\n' +
+              'Rules: keep CVE IDs and product names untranslated inside Arabic text; if a field is already in that language, keep its meaning and polish it; titles ≤ 120 chars, what ≤ 450 chars, defense ≤ 220 chars.\n' +
+              'Input: ' + JSON.stringify(payload)
+          }]
+        }]
+      }, Date.now(), { models: ['gemini-3.5-flash-lite'], timeoutMs: 30000, maxTokens: 4000, temperature: 0.1 });
+      const arr = parseJsonSafe(r.ok ? extractAnswer(r.json) : '');
+      if (Array.isArray(arr)) {
+        mergeTranslations(items, arr);
+        done += arr.length;
+      }
+    } catch (_) { /* الترجمة اختيارية — العناصر بتفضل بأصل لغتها بصراحة */ }
+  }
+  return done;
+}
+
 // ── التشغيل اليومي ──
 export async function shieldDailyResearch(env) {
   const report = { ok: true, at: Date.now(), sources: {}, threatsAdded: 0, rulesAdded: 0, errors: [] };
@@ -209,9 +256,15 @@ export async function shieldDailyResearch(env) {
     report.sources.ai_research = 'skipped (no key)';
   }
 
-  // التعلم: حفظ التهديدات + قواعد الكشف الجديدة
+  // الترجمة: كل التهديدات الجديدة + أقدم غير المترجمة (حد 12 قديم لكل دورة — التحديث تدريجي أمين)
   try {
-    await saveThreats(env, allThreats);
+    const old = (await getThreats(env).catch(() => [])).filter((t) => !t.title_ar).slice(0, 12);
+    const pool = allThreats.concat(old);
+    if (env.GEMINI_API_KEY && pool.length) {
+      report.translated = await translateThreats(env, pool);
+    }
+    // التعلم: حفظ التهديدات + قواعد الكشف الجديدة
+    await saveThreats(env, pool);
     report.threatsNew = allThreats.length;
     const ar = await addRules(env, allRules.concat(distillRules(allThreats)));
     report.rulesAdded = ar.added;

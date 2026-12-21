@@ -18,7 +18,8 @@ const ptest = (name, fn) => test(name, { skip: appPresent ? false : 'app-fix-pho
 const appI18nPath = new URL('../app-fix-phone/src/lib/i18n.ts', import.meta.url);
 const appStringsPath = new URL('../app-fix-phone/src/lib/strings.ts', import.meta.url);
 const useI18n = fs.existsSync(appI18nPath);
-const appI18n = fs.readFileSync(useI18n ? appI18nPath : appStringsPath, 'utf8');
+// لو الـclone مش موجود (أو الملفين مفقودين) الاختبارات بتتخطى — ما نقعش من قراية ملف ناقص
+const appI18n = useI18n || fs.existsSync(appStringsPath) ? fs.readFileSync(useI18n ? appI18nPath : appStringsPath, 'utf8') : '';
 const siteI18n = fs.readFileSync(new URL('../public/i18n.js', import.meta.url), 'utf8');
 
 const q = (s) => "'" + String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
