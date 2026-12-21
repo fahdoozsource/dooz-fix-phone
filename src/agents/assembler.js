@@ -2,7 +2,7 @@
 import { ok } from '../core/contract.js';
 import { parseTagged, buildFaultBody, buildFeatureBody, primaryFromParsed } from '../text.js';
 import { hash36, normKey, findProven } from '../kb.js';
-import { formatPrices } from '../prices.js';
+import { formatPrices, NO_SOURCE_NOTE } from '../prices.js';
 import { maybeInWarranty } from '../profile.js';
 
 export function assembler(ctx) {
@@ -14,11 +14,11 @@ export function assembler(ctx) {
     return ok('assembler', { answer: S.otherDevice, primary: null });
   }
 
-  // الأسعار اختيارية: لو تنسيقها وقع، الرد يكمل
+  // الأسعار اختيارية: لو تنسيقها وقع، الرد يكمل — بدون سعر = الجملة الصادقة الثابتة (ممنوع «معرفتش»)
   let priceBlock = '';
   if (needPrices) {
-    try { priceBlock = priceRes ? formatPrices(priceRes, S) : S.priceFail; }
-    catch (e) { console.log('[assembler] price format:', e && e.message); priceBlock = S.priceFail; }
+    try { priceBlock = priceRes ? formatPrices(priceRes, S) : (S.priceNoSource || NO_SOURCE_NOTE); }
+    catch (e) { console.log('[assembler] price format:', e && e.message); priceBlock = S.priceNoSource || NO_SOURCE_NOTE; }
   }
 
   let primary = null;

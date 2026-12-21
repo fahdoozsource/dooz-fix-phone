@@ -1,0 +1,659 @@
+From 19e3cd76e599181bd1a23364aea08a903568f210 Mon Sep 17 00:00:00 2001
+From: fahdoozsource <361701923+fahdoozsource@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 01:12:56 +0000
+Subject: [PATCH] Align app catalogs and fault selection with the site
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Sync of the session-1 parity work on top of the redesigned UI:
+- deviceCatalog: regenerate from site phones.js — exact brand order and models
+  (Redmi/POCO split), POPUP_PHONES/POPUP_FAULT, the site's 12 fault categories
+  with their exact preset strings, brand+model display dedupe (deviceDisplay)
+- types: FaultCategory = the site's 12 categories; DeviceSelection.fault holds
+  the specific fault the user picks (parity with the site's fault lists)
+- App wizard: category cards from the site categories (localized labels),
+  specific-fault chips per category (POPUP-aware) with a custom fallback,
+  the fault is sent to the brain alongside the description
+- strings: site EN translations for all fault labels and presets (FAULT_TEXT)
+- AnalysisPanel gate updated to the new charging/heat category names
+
+Co-Authored-By: Arena Agent (اسم النموذج غير متavail)
+
+Signed-off-by: Arena Agent <agent@users.noreply.github.com>
+---
+ src/App.tsx              |  30 ++--
+ src/lib/deviceCatalog.ts | 346 ++++++++++++++++++++++-----------------
+ src/lib/strings.ts       |  99 ++++++++++-
+ src/types.ts             |  22 ++-
+ 4 files changed, 323 insertions(+), 174 deletions(-)
+
+diff --git a/src/App.tsx b/src/App.tsx
+index f2d8aa6..be6ea22 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1,10 +1,10 @@
+ import { useEffect, useState } from 'react';
+ import { motion, AnimatePresence } from 'motion/react';
+-import { Activity, ArrowLeft, ArrowRight, BatteryCharging, Camera, Check, ChevronRight, ClipboardList, Cpu, History, Home, Languages, Mic, Plus, Send, ShieldCheck, Smartphone, Sparkles, Trash2, Wifi, X, Zap } from 'lucide-react';
+-import { PHONE_CATALOG } from './lib/deviceCatalog';
++import { Activity, AlertCircle, ArrowLeft, ArrowRight, BatteryCharging, Camera, Check, ChevronRight, ClipboardList, Cpu, Droplets, Fingerprint, History, Home, Languages, Mic, Plus, Power, Send, Settings, ShieldCheck, Smartphone, Sparkles, Thermometer, Trash2, Wifi, X, Zap } from 'lucide-react';
++import { PHONE_CATALOG, FAULT_CATEGORIES, POPUP_PHONES, POPUP_FAULT, deviceDisplay } from './lib/deviceCatalog';
+ import { brainRequest, BrainError } from './lib/api';
+ import { runLiveHardwareScan } from './lib/liveDiagnostic';
+-import { STRINGS } from './lib/strings';
++import { STRINGS, FAULT_TEXT } from './lib/strings';
+ import { splitReply } from './lib/replyParser';
+ import { getNativeBattery, testBiometric, nativeHealthAvailable } from './lib/nativeHealth';
+ import { AnalysisPanel } from './components/AnalysisPanel';
+@@ -14,47 +14,49 @@ import '@fontsource/ibm-plex-sans-arabic/500.css';
+ import '@fontsource/ibm-plex-sans-arabic/600.css';
+ import '@fontsource/ibm-plex-sans-arabic/700.css';
+ 
+-const faults: FaultCategory[] = ['Power & Charging','Battery & Thermal','Display & Touch','Audio & Mic','Camera & Sensors','Network & Connectivity','Boot & Firmware'];
+-const icons = [Zap, BatteryCharging, Smartphone, Mic, Camera, Wifi, Cpu];
++const faults: FaultCategory[] = FAULT_CATEGORIES.map(f => f.category);
++const icons = [Settings, Smartphone, BatteryCharging, Camera, Wifi, Mic, Thermometer, Droplets, Fingerprint, Power, Cpu, AlertCircle];
++const trFault=(ar:boolean,text:string)=> ar ? text : (FAULT_TEXT[text] || text);
+ type Page = 'home'|'wizard'|'chat'|'plan'|'history';
+ type Entry = { id:string; device:DeviceSelection; messages:DiagnosticMessage[]; plan:RepairPlan|null; completed:number[]; status:'ongoing'|'solved'|'unsolved'; date:string; sessionId:string; learn:unknown };
+ const historyKey = 'dooz_history_v2';
+-const blank = ():DeviceSelection => ({ brand:'', model:'', faultCategory:'Power & Charging', faultDescription:'' });
++const blank = ():DeviceSelection => ({ brand:'', model:'', faultCategory:FAULT_CATEGORIES[0].category, fault:'', faultDescription:'' });
+ function initialHistory():Entry[] { try { const x=JSON.parse(localStorage.getItem(historyKey)||'[]'); return Array.isArray(x)?x.slice(0,30):[]; } catch { return []; } }
+ function makeMessage(role:'user'|'agent', text:string):DiagnosticMessage { return { id:crypto.randomUUID(), role, text, timestamp:new Date().toISOString() }; }
+ function initialLang():AppLanguage { try { const x=localStorage.getItem('dooz_lang'); if (x==='ar'||x==='en') return x; } catch {} return /^ar/i.test(navigator.language)?'ar':'en'; }
+ function App() {
+  const [lang,setLang]=useState<AppLanguage>(initialLang), [page,setPage]=useState<Page>('home'), [step,setStep]=useState(0);
+  const [history,setHistory]=useState<Entry[]>(initialHistory), [current,setCurrent]=useState<Entry|null>(null);
+- const [device,setDevice]=useState<DeviceSelection>(blank), [selectedFault,setSelectedFault]=useState(false), [modelQuery,setModelQuery]=useState(''), [os,setOs]=useState('');
++ const [device,setDevice]=useState<DeviceSelection>(blank), [selectedFault,setSelectedFault]=useState(false), [pickedFault,setPickedFault]=useState(''), [modelQuery,setModelQuery]=useState(''), [os,setOs]=useState('');
+  const [draft,setDraft]=useState(''), [busy,setBusy]=useState(false), [error,setError]=useState(''), [failedPlan,setFailedPlan]=useState(false), [scanOpen,setScanOpen]=useState(false), [analysisOpen,setAnalysisOpen]=useState(false), [biometricResult,setBiometricResult]=useState(''), [scanBusy,setScanBusy]=useState(false), [scanProgress,setScanProgress]=useState(0), [scanStage,setScanStage]=useState(''), [report,setReport]=useState<LiveDiagnosticReport|null>(null), [ended,setEnded]=useState(false);
+  const t=STRINGS[lang], ar=lang==='ar', Back=ar?ArrowRight:ArrowLeft;
+  useEffect(()=>{document.documentElement.lang=lang; document.documentElement.dir=ar?'rtl':'ltr'; try {localStorage.setItem('dooz_lang',lang)} catch {}},[lang,ar]);
+  useEffect(()=>{try {localStorage.setItem(historyKey,JSON.stringify(history.slice(0,30)))} catch {}},[history]);
+  function update(entry:Entry) { setCurrent(entry); setHistory(h=>[entry,...h.filter(x=>x.id!==entry.id)].slice(0,30)); }
+- function newDiagnosis(category?:FaultCategory) {setDevice({...blank(),faultCategory:category||faults[0]});setSelectedFault(!!category);setCurrent(null);setModelQuery('');setOs('');setReport(null);setEnded(false);setError('');setStep(0);setPage('wizard');window.scrollTo(0,0);}
++ function newDiagnosis(category?:FaultCategory) {setDevice({...blank(),faultCategory:category||faults[0]});setSelectedFault(!!category);setPickedFault('');setCurrent(null);setModelQuery('');setOs('');setReport(null);setEnded(false);setError('');setStep(0);setPage('wizard');window.scrollTo(0,0);}
+  const errText=(e:unknown)=> e instanceof BrainError && (e.status===401||e.status===503||e.code==='missing_key')?t.noKey:e instanceof BrainError&&e.status===429?t.rate:t.error;
+  const payload=(entry:Entry, list:DiagnosticMessage[])=>({device:entry.device,history:list,liveReport:report,language:lang,learn:entry.learn,sessionId:entry.sessionId});
+  async function chat(entry:Entry, text?:string) { if(busy)return; setBusy(true); setError(''); setFailedPlan(false); const list=text?[...entry.messages,makeMessage('user',text)]:entry.messages; const pending={...entry,messages:list,date:new Date().toISOString()}; update(pending); try { const data=await brainRequest('chat',payload(pending,list)); if(typeof data.reply!=='string'||!data.reply.trim()) throw new Error('empty'); const result={...pending,messages:[...list,makeMessage('agent',data.reply)],sessionId:typeof data.sessionId==='string'?data.sessionId:pending.sessionId,learn:data.learn??pending.learn}; update(result); setEnded(Boolean(data.ended)); } catch(e){setError(errText(e));} finally{setBusy(false);} }
+- function startChat(){ if(!device.faultDescription.trim()){setError(t.problemRequired);return;} const selected={...device,faultDescription:device.faultDescription.trim()+(os.trim()?`\n${t.system}: ${os.trim()}`:'')}; const entry:Entry={id:crypto.randomUUID(),device:selected,messages:[],plan:null,completed:[],status:'ongoing',date:new Date().toISOString(),sessionId:'',learn:null};setPage('chat');setReport(null);setEnded(false);void chat(entry); }
++ function startChat(){ const typed=device.faultDescription.trim(); if(!pickedFault&&!typed){setError(t.problemRequired);return;} const fault=pickedFault||typed; const base=pickedFault?typed:''; const selected={...device,fault,faultDescription:base+(os.trim()?(base?'\n':'')+`${t.system}: ${os.trim()}`:'')}; const entry:Entry={id:crypto.randomUUID(),device:selected,messages:[],plan:null,completed:[],status:'ongoing',date:new Date().toISOString(),sessionId:'',learn:null};setPage('chat');setReport(null);setEnded(false);void chat(entry); }
+  async function requestPlan(){ if(!current||busy)return;setBusy(true);setError('');setFailedPlan(false);try{const p=await brainRequest('plan',payload(current,current.messages));if(!Array.isArray(p.steps))throw new Error('invalid');update({...current,plan:p,completed:[]});setPage('plan');}catch(e){setFailedPlan(true);setError(errText(e));}finally{setBusy(false)}}
+- async function outcome(status:'solved'|'unsolved'){if(!current)return;update({...current,status});try{await brainRequest('outcome',{signal:status,brand:current.device.brand,model:current.device.model,fault:current.device.faultDescription,learn:current.learn,solution:current.plan?.rootCause||''})}catch{} }
++ async function outcome(status:'solved'|'unsolved'){if(!current)return;update({...current,status});try{await brainRequest('outcome',{signal:status,brand:current.device.brand,model:current.device.model,fault:current.device.fault||current.device.faultCategory,learn:current.learn,solution:current.plan?.rootCause||''})}catch{} }
+  async function scan(){setScanBusy(true);try{const result=await runLiveHardwareScan(lang,(s,p)=>{setScanStage(s);setScanProgress(p)}); try { const native=await getNativeBattery(); if(native) { if(typeof native.levelPct==='number') result.batteryLevelPercent=native.levelPct; if(typeof native.charging==='boolean') result.isCharging=native.charging; const values:[string,string,number|undefined,string][]=[['native_level',ar?'مستوى البطارية':'Battery level',native.levelPct,'%'],['native_voltage',ar?'جهد البطارية':'Battery voltage',native.voltageMv,'mV'],['native_temp',ar?'حرارة البطارية':'Battery temperature',native.temperatureC,'°C'],['native_current',ar?'تيار البطارية (بإشارته)':'Battery current (signed)',native.currentMa,'mA']]; result.readings=result.readings.filter(r=>r.id!=='battery_level'&&r.id!=='charging_current'); for(const [id,label,value,unit] of values) result.readings.unshift({id,label,value:typeof value==='number'&&Number.isFinite(value)?`${value} ${unit}`:(ar?'غير متاح':'Unavailable'),status:typeof value==='number'&&Number.isFinite(value)?'normal':'unavailable',source:'Live Sensor',detail:ar?'قراءة من أندرويد، لا تؤكد سلامة القطعة':'Android reading; does not confirm hardware health'}); } } catch { /* browser fallback */ } setReport(result)}catch{setError(t.error)}finally{setScanBusy(false)}}
+  async function biometric(){setBiometricResult('');try{const r=await testBiometric({title:ar?'فحص التحقق الحيوي':'Biometric check',subtitle:ar?'قد يستخدم النظام البصمة أو طريقة حيوية أخرى':'The system may use a fingerprint or another biometric',cancelText:t.cancel});setBiometricResult(r.result==='success'?(ar?'نجح التحقق الحيوي من النظام، ولا يحدد نوع المستشعر.':'System biometric authentication succeeded; the sensor type is not identified.'):(ar?'لم يكتمل التحقق أو غير متاح.':'Authentication was not completed or is unavailable.'))}catch{setBiometricResult(ar?'التحقق الحيوي غير متاح.':'Biometric authentication unavailable.')}}
+  const models=PHONE_CATALOG.find(x=>x.brand===device.brand)?.models||[];
++ const presetList=():string[]=>{const presets=FAULT_CATEGORIES.find(c=>c.category===device.faultCategory)?.presets||[]; return device.faultCategory==='الكاميرا'&&(POPUP_PHONES[device.brand]||[]).includes(device.model)?[...presets,POPUP_FAULT]:presets;};
+  const goNext=()=>{setError('');if(step===0&&!device.brand){setError(t.chooseBrand);return}if(step===1&&!device.model.trim()){setError(t.selectModel);return}if(step===2&&!selectedFault){setError(t.chooseFault);return}if(step===3){startChat();return}setStep(s=>s+1);window.scrollTo(0,0)};
+  const openEntry=(e:Entry)=>{setCurrent(e);setDevice(e.device);setReport(null);setEnded(false);setError('');setPage(e.plan?'plan':'chat')};
+- const listEntries=(items:Entry[])=> items.length===0?<div className="empty"><History size={22}/><span>{t.noHistory}</span></div>:<div className="history-list">{items.map(e=><div className="history-card" key={e.id}><button className="history-open" onClick={()=>openEntry(e)}><span className="history-icon"><Smartphone size={19}/></span><span><strong>{e.device.brand} · {e.device.model}</strong><small>{e.device.faultDescription.split('\n')[0]}</small></span></button><span className={'status '+e.status}>{e.status==='solved'?t.solved:e.status==='unsolved'?t.unsolved:t.ongoing}</span><button className="icon-btn delete" aria-label={t.delete} onClick={()=>{if(confirm(t.deleteConfirm))setHistory(h=>h.filter(x=>x.id!==e.id))}}><Trash2 size={17}/></button></div>)}</div>;
+- const faultCards=(compact=false)=><div className={'fault-grid '+(compact?'compact':'')}>{faults.map((f,i)=>{const Icon=icons[i];return <button key={f} className={'fault-card tone-'+i+(page==='wizard'&&selectedFault&&device.faultCategory===f?' selected':'')} onClick={()=>{if(page==='home')newDiagnosis(f);else{setDevice({...device,faultCategory:f});setSelectedFault(true)}}}><span className="fault-icon"><Icon size={20}/></span><span className="fault-copy"><strong>{t.faults[i]}</strong><small>{t.summaries[i]}</small></span><ChevronRight className="fault-arrow" size={16}/></button>})}</div>;
++ const listEntries=(items:Entry[])=> items.length===0?<div className="empty"><History size={22}/><span>{t.noHistory}</span></div>:<div className="history-list">{items.map(e=><div className="history-card" key={e.id}><button className="history-open" onClick={()=>openEntry(e)}><span className="history-icon"><Smartphone size={19}/></span><span><strong>{deviceDisplay(e.device.brand,e.device.model)}</strong><small>{e.device.faultDescription.split('\n')[0]}</small></span></button><span className={'status '+e.status}>{e.status==='solved'?t.solved:e.status==='unsolved'?t.unsolved:t.ongoing}</span><button className="icon-btn delete" aria-label={t.delete} onClick={()=>{if(confirm(t.deleteConfirm))setHistory(h=>h.filter(x=>x.id!==e.id))}}><Trash2 size={17}/></button></div>)}</div>;
++ const faultCards=(compact=false)=><div className={'fault-grid '+(compact?'compact':'')}>{faults.map((f,i)=>{const Icon=icons[i];return <button key={f} className={'fault-card tone-'+(i%7)+(page==='wizard'&&selectedFault&&device.faultCategory===f?' selected':'')} onClick={()=>{if(page==='home')newDiagnosis(f);else{setDevice({...device,faultCategory:f});setSelectedFault(true)}}}><span className="fault-icon"><Icon size={20}/></span><span className="fault-copy"><strong>{trFault(ar,faults[i])}</strong><small>{t.summaries[i]}</small></span><ChevronRight className="fault-arrow" size={16}/></button>})}</div>;
+  return <div className="app-shell"><header className="topbar"><button className="brandmark" onClick={()=>setPage('home')} aria-label={t.home}><span className="brand-logo"><Activity size={23}/></span><span><b>DOOZ <em>FIX PHONE</em></b><small>{t.tagline}</small></span></button><button className="language" onClick={()=>setLang(ar?'en':'ar')}><Languages size={17}/>{ar?'EN':'عربي'}</button></header>
+  <main><AnimatePresence mode="wait"><motion.div key={page+(page==='wizard'?step:'')} initial={{opacity:0,x:ar?-12:12}} animate={{opacity:1,x:0}} exit={{opacity:0,x:ar?12:-12}} transition={{duration:.2}}>
+  {page==='home'&&<><section className="hero"><div className="hero-copy"><span className="eyebrow"><Sparkles size={14}/> {t.tagline}</span><h1>{t.hello}<br/><span>{t.hero}</span></h1><div className="badges"><span><Zap size={13}/>{t.quick}</span><span><ShieldCheck size={13}/>{t.free}</span><span><Check size={13}/>{t.clear}</span></div><button className="primary" onClick={()=>newDiagnosis()}>{t.start}<ArrowLeft size={19}/></button></div><div className="hero-art" aria-hidden="true"><div className="orbit"></div><div className="phone"><div className="phone-screen"><span className="phone-notch"></span><Activity size={58}/><small>DOOZ FIX</small><div className="phone-line"></div><div className="phone-line short"></div></div></div><span className="float-icon float-one"><BatteryCharging size={21}/></span><span className="float-icon float-two"><Wifi size={21}/></span><span className="float-icon float-three"><Camera size={19}/></span></div></section><section className="section"><div className="section-heading"><div><span className="section-kicker">DOOZ CARE</span><h2>{t.categories}</h2><p>{t.categoriesSub}</p></div></div>{faultCards(true)}</section><section className="section"><div className="section-heading"><h2>{t.recent}</h2><button className="text-btn" onClick={()=>setPage('history')}>{t.all} <ChevronRight size={15}/></button></div>{listEntries(history.slice(0,3))}</section></>}
+  {page==='wizard'&&<section className="screen"><button className="back" onClick={()=>step?setStep(step-1):setPage('home')}><Back size={18}/>{t.back}</button><div className="progress-label"><span>{t.new}</span><span>{step+1} / 4</span></div><div className="progress-track"><span style={{width:`${(step+1)*25}%`}}/></div><h1>{[t.brand,t.model,t.fault,t.description][step]}</h1><p className="subtitle">{[t.brandSub,t.modelSub,t.categoriesSub,t.describe][step]}</p>
+  {step===0&&<div className="brand-grid">{PHONE_CATALOG.map((x,i)=><button key={x.brand} className={'brand-card '+(device.brand===x.brand?'selected':'')} onClick={()=>{setDevice({...device,brand:x.brand,model:''});setModelQuery('')}}><span className={'brand-letter tone-'+i%7}>{x.brand.charAt(0)}</span><strong>{x.brand}</strong>{device.brand===x.brand&&<Check size={16}/>}</button>)}</div>}
+  {step===1&&<><input className="input" value={modelQuery} placeholder={t.search} onChange={e=>setModelQuery(e.target.value)} /><div className="model-list">{models.filter(x=>x.toLowerCase().includes(modelQuery.toLowerCase())).slice(0,35).map(x=><button key={x} className={device.model===x?'selected':''} onClick={()=>setDevice({...device,model:x})}>{x}{device.model===x&&<Check size={17}/>}</button>)}</div><label className="field-label">{t.manual}</label><input className="input" value={device.model} onChange={e=>setDevice({...device,model:e.target.value})} maxLength={90} placeholder={t.manual}/></>}
+- {step===2&&faultCards()}{step===3&&<><div className="presets">{[t.preset1,t.preset2,t.preset3].map(p=><button key={p} onClick={()=>setDevice({...device,faultDescription:device.faultDescription?device.faultDescription+'، '+p:p})}>{p} <Plus size={14}/></button>)}</div><textarea className="input textarea" value={device.faultDescription} onChange={e=>setDevice({...device,faultDescription:e.target.value})} placeholder={t.descPlaceholder} maxLength={4000}/><label className="field-label">{t.system}</label><input className="input" value={os} onChange={e=>setOs(e.target.value)} maxLength={100} placeholder="Android / iOS"/></>}
++ {step===2&&faultCards()}{step===3&&<><label className="field-label">{t.pickFault}</label><div className="presets">{presetList().map(p=><button key={p} className={pickedFault===p?'selected':''} onClick={()=>setPickedFault(pickedFault===p?'':p)}>{trFault(ar,p)} {pickedFault===p?<Check size={14}/>:<Plus size={14}/>}</button>)}<button key="__other" onClick={()=>{setPickedFault('')}}>{t.otherFault} <Plus size={14}/></button></div><textarea className="input textarea" value={device.faultDescription} onChange={e=>setDevice({...device,faultDescription:e.target.value})} placeholder={t.descPlaceholder} maxLength={4000}/><label className="field-label">{t.system}</label><input className="input" value={os} onChange={e=>setOs(e.target.value)} maxLength={100} placeholder="Android / iOS"/></>}
+  {error&&<p className="error" role="alert">{error}</p>}<button className="primary wide" onClick={goNext}>{step===3?t.ready:t.next}<ArrowLeft size={18}/></button></section>}
+- {page==='chat'&&current&&<section className="screen chat-screen"><button className="back" onClick={()=>setPage('home')}><Back size={18}/>{t.home}</button><div className="chat-head"><span className="assistant-avatar"><Sparkles size={22}/></span><div><h1>{t.technician}</h1><p>{current.device.brand} · {current.device.model}</p></div></div><div className="messages">{current.messages.map(m=><div key={m.id} className={'message '+m.role}>{m.role==='agent'&&<span className="message-label">✦ {t.technician}</span>}{splitReply(m.text).map((p,i)=><p className={p.kind==='problem'?'reply-problem':''} key={i}>{p.text}</p>)}</div>)}{busy&&<div className="message agent typing">{t.typing} <span>•••</span></div>}{error&&<div className="error" role="alert">{error} <button onClick={()=>void (failedPlan?requestPlan():chat(current))}>{t.retry}</button></div>}</div><div className="quick-actions"><button onClick={()=>setScanOpen(true)}><Activity size={16}/>{t.scan}</button>{current.device.faultCategory==='Power & Charging'&&<button onClick={()=>setAnalysisOpen(true)}><Cpu size={16}/>{ar?'تحليل القياسات':'Analyze measurements'}</button>}<button onClick={()=>void requestPlan()} disabled={busy}><ClipboardList size={16}/>{t.plan}</button><button onClick={()=>void outcome('solved')}>{t.solved}</button><button onClick={()=>void outcome('unsolved')}>{t.unsolved}</button></div>{ended?<p className="muted">{t.chatEnd}</p>:<form className="composer" onSubmit={e=>{e.preventDefault();if(draft.trim()&&!busy){void chat(current,draft.trim());setDraft('')}}}><input value={draft} onChange={e=>setDraft(e.target.value)} placeholder={t.message} maxLength={4000}/><button aria-label={t.send} disabled={busy||!draft.trim()}><Send size={19}/></button></form>}</section>}
++ {page==='chat'&&current&&<section className="screen chat-screen"><button className="back" onClick={()=>setPage('home')}><Back size={18}/>{t.home}</button><div className="chat-head"><span className="assistant-avatar"><Sparkles size={22}/></span><div><h1>{t.technician}</h1><p>{deviceDisplay(current.device.brand,current.device.model)}</p></div></div><div className="messages">{current.messages.map(m=><div key={m.id} className={'message '+m.role}>{m.role==='agent'&&<span className="message-label">✦ {t.technician}</span>}{splitReply(m.text).map((p,i)=><p className={p.kind==='problem'?'reply-problem':''} key={i}>{p.text}</p>)}</div>)}{busy&&<div className="message agent typing">{t.typing} <span>•••</span></div>}{error&&<div className="error" role="alert">{error} <button onClick={()=>void (failedPlan?requestPlan():chat(current))}>{t.retry}</button></div>}</div><div className="quick-actions"><button onClick={()=>setScanOpen(true)}><Activity size={16}/>{t.scan}</button>{(current.device.faultCategory==='البطارية والشحن'||current.device.faultCategory==='الأداء والسخونة')&&<button onClick={()=>setAnalysisOpen(true)}><Cpu size={16}/>{ar?'تحليل القياسات':'Analyze measurements'}</button>}<button onClick={()=>void requestPlan()} disabled={busy}><ClipboardList size={16}/>{t.plan}</button><button onClick={()=>void outcome('solved')}>{t.solved}</button><button onClick={()=>void outcome('unsolved')}>{t.unsolved}</button></div>{ended?<p className="muted">{t.chatEnd}</p>:<form className="composer" onSubmit={e=>{e.preventDefault();if(draft.trim()&&!busy){void chat(current,draft.trim());setDraft('')}}}><input value={draft} onChange={e=>setDraft(e.target.value)} placeholder={t.message} maxLength={4000}/><button aria-label={t.send} disabled={busy||!draft.trim()}><Send size={19}/></button></form>}</section>}
+  {page==='plan'&&current?.plan&&<section className="screen"><button className="back" onClick={()=>setPage('chat')}><Back size={18}/>{t.chat}</button><div className="plan-title"><div><span className="section-kicker">DOOZ CARE</span><h1>{t.plan}</h1></div><div className="progress-ring"><b>{current.plan.steps.length?Math.round(100*current.completed.length/current.plan.steps.length):0}%</b><small>{t.progress}</small></div></div><div className="panel cause"><span>{t.root}</span><p>{current.plan.rootCause}</p></div>{current.plan.safetyNotice&&<div className="panel safety"><ShieldCheck size={20}/><div><strong>{t.safety}</strong><p>{current.plan.safetyNotice}</p></div></div>}<h2>{t.steps}</h2><div className="steps">{current.plan.steps.map((s,i)=><button key={i} className={'step-card '+(current.completed.includes(i)?'complete':'')} onClick={()=>update({...current,completed:current.completed.includes(i)?current.completed.filter(n=>n!==i):[...current.completed,i]})}><span className="step-check">{current.completed.includes(i)?<Check size={16}/>:i+1}</span><span><strong>{s.title}</strong><small>{s.instruction}</small>{s.toolRequired&&<small>{s.toolRequired}</small>}{s.verificationHint&&<small>{s.verificationHint}</small>}</span></button>)}</div><div className="outcome"><h2>{t.resolvedQuestion}</h2><div><button onClick={()=>void outcome('solved')}>{t.solved}</button><button onClick={()=>void outcome('unsolved')}>{t.unsolved}</button></div>{current.status!=='ongoing'&&<p>{t.saved}</p>}</div></section>}
+  {page==='history'&&<section className="screen"><span className="section-kicker">DOOZ CARE</span><h1>{t.history}</h1><p className="subtitle">{t.privacy}</p>{listEntries(history)}</section>}
+  </motion.div></AnimatePresence></main><nav className="bottom-nav"><button className={page==='home'?'active':''} onClick={()=>setPage('home')}><Home size={20}/><span>{t.home}</span></button><button className="nav-add" aria-label={t.new} onClick={()=>newDiagnosis()}><Plus size={26}/></button><button className={page==='history'?'active':''} onClick={()=>setPage('history')}><History size={20}/><span>{t.history}</span></button></nav>
+diff --git a/src/lib/deviceCatalog.ts b/src/lib/deviceCatalog.ts
+index b408f5c..f3d0ae8 100644
+--- a/src/lib/deviceCatalog.ts
++++ b/src/lib/deviceCatalog.ts
+@@ -1,9 +1,56 @@
+ import type { FaultCategory } from '../types';
+-
+ export interface BrandCatalogEntry {
+   brand: string;
+   models: string[];
+ }
++// ===== مطابق للموقع 1:1 (public/phones.js) — نفس ترتيب الماركات والموديلات والعناصر بالظبط =====
++// أي تعديل هنا لازم يتغيّر معاه public/phones.js (اختبار المطابقة في tests/app-site-parity.test.mjs بيمنع أي اختلاف)
++export const POPUP_FAULT = 'الكاميرا المنبثقة مش بتطلع';
++// موبايلات الكاميرا المنبثقة: العيب الخاص بيها بيظهر لها بس (في فئة الكاميرا) — نفس منطق الموقع
++export const POPUP_PHONES: Record<string, string[]> = {
++  'Samsung': [
++    'Galaxy A80',
++  ],
++  'Oppo': [
++    'F11 Pro',
++    'Reno',
++    'Reno 2',
++  ],
++  'Honor': [
++    'Honor 9X',
++    'Honor 9X Pro',
++  ],
++  'Xiaomi': [
++    'Mi 9T',
++    'Mi 9T Pro',
++    'Poco F2 Pro',
++  ],
++  'Redmi': [
++    'Redmi K20',
++    'Redmi K20 Pro',
++    'Redmi K30 Pro',
++  ],
++  'Realme': [
++    'Realme X',
++  ],
++  'OnePlus': [
++    'OnePlus 7 Pro',
++    'OnePlus 7T Pro',
++  ],
++  'Huawei': [
++    'Y9 Prime (2019)',
++    'P Smart Z',
++    'Y9s',
++  ],
++  'Vivo': [
++    'V15',
++    'V15 Pro',
++    'V17 Pro',
++  ],
++  'Motorola': [
++    'Motorola One Hyper',
++  ],
++};
+ 
+ export const PHONE_CATALOG: BrandCatalogEntry[] = [
+   {
+@@ -204,6 +251,18 @@ export const PHONE_CATALOG: BrandCatalogEntry[] = [
+       'Poco X7',
+       'Poco X6 Pro',
+       'Poco X3 Pro',
++      'Poco M7',
++      'Poco C75',
++      'Poco C65',
++      'Mi 8',
++      'Mi MIX 2',
++      'Mi 6',
++      'Mi 5',
++    ],
++  },
++  {
++    brand: 'Redmi',
++    models: [
+       'Redmi Note 15 Pro+',
+       'Redmi Note 15 Pro',
+       'Redmi Note 15',
+@@ -222,7 +281,6 @@ export const PHONE_CATALOG: BrandCatalogEntry[] = [
+       'Redmi Note 7',
+       'Redmi Note 5',
+       'Redmi Note 4',
+-      'Poco M7',
+       'Redmi 14C',
+       'Redmi 13',
+       'Redmi 13C',
+@@ -233,15 +291,9 @@ export const PHONE_CATALOG: BrandCatalogEntry[] = [
+       'Redmi 6A',
+       'Redmi 5A',
+       'Redmi 4A',
+-      'Poco C75',
+-      'Poco C65',
+       'Redmi A5',
+       'Redmi A4',
+       'Redmi A3',
+-      'Mi 8',
+-      'Mi MIX 2',
+-      'Mi 6',
+-      'Mi 5',
+     ],
+   },
+   {
+@@ -762,159 +814,157 @@ export const PHONE_CATALOG: BrandCatalogEntry[] = [
+       'Itel A16 Plus',
+     ],
+   },
+-  {
+-    brand: 'Other',
+-    models: ['Custom Model'],
+-  },
++  { brand: 'Other', models: [] },
+ ];
+ 
+-export const FAULT_CATEGORIES: {
+-  category: FaultCategory;
+-  summary: string;
+-  presets: string[];
+-}[] = [
+-  {
+-    category: 'Power & Charging',
+-    summary: 'Dead port, loose cable, moisture alert, zero amp draw',
++// فئات العيوب وعيوبها: نفس قايمة الموقع بالترتيب والمحتوى
++export const FAULT_CATEGORIES: { category: FaultCategory; presets: string[] }[] = [
++  {
++    category: 'ميزة أو إعداد مش عارف أشغّله',
++    presets: [
++      'نقل البيانات',
++      'النسخ الاحتياطي',
++      'تغيير الرنة',
++      'مشاركة الإنترنت',
++      'تسجيل الشاشة',
++      'وضع الطوارئ',
++      'حاجة تانية (هكتبها في الوصف)',
++    ],
++  },
++  {
++    category: 'الشاشة واللمس',
++    presets: [
++      'اللمس مش بيستجيب أحيانًا',
++      'اللمس بيتحرك لوحده',
++      'الشاشة بتطفي وتنوّر لوحدها أو بتترعش',
++      'السطوع بيتغير لوحده',
++      'خطوط خضرا أو وردي في الشاشة',
++      'الشاشة بيضا أو خضرا بالكامل',
++      'مفيش إضاءة في الشاشة',
++      'مشكلة في المفصلة أو الشاشة القابلة للطي',
++    ],
++  },
++  {
++    category: 'البطارية والشحن',
+     presets: [
+-      'Phone does not charge or cable only works at an angle',
+-      'Moisture detected warning stuck on USB-C port',
+-      'Shows charging icon but battery percentage stays flat',
+-      'Phone shuts down while it still has charge',
+-      'Does not charge',
+-      'Charging is slow',
+-      'Charging keeps disconnecting and reconnecting',
+-      'Charger or charging port problem',
+-      'Fast charging does not work',
+-      'Moisture warning in the charging port',
+-      'Water or liquid got on it',
+-      'Moisture appeared inside the camera',
+-      'Moisture appeared under the screen',
+-    ],
+-  },
+-  {
+-    category: 'Battery & Thermal',
+-    summary: 'Rapid drain, shutdown at 30%, hot frame, swollen back',
++      'البطارية بتخلص بسرعة',
++      'النسبة بتعلى أو بتنقص فجأة',
++      'الموبايل بيفصل وفيه شحن',
++      'بيفصل ولما يفتح النسبة تبقى أعلى أو أقل',
++      'النسبة ثابتة وبعدين تقع مرة واحدة',
++      'مش بيشحن',
++      'الشحن بطيء',
++      'الشحن بيفصل ويوصل',
++      'البطارية بتسخن وقت الشحن',
++      'البطارية منفوخة',
++      'الشاحن أو المنفذ فيه مشكلة',
++      'الشحن السريع مش شغال',
++      'رسالة رطوبة في منفذ الشحن',
++    ],
++  },
++  {
++    category: 'الكاميرا',
+     presets: [
+-      'Shuts down suddenly around 25-35% battery',
+-      'Fast charging throttles and back glass gets hot',
+-      'Battery drains overnight while screen is off',
+-      'Battery drains fast',
+-      'Battery percentage jumps up or down suddenly',
+-      'Shuts down and the percentage differs when it turns on again',
+-      'Percentage stays flat then drops all at once',
+-      'Battery gets hot while charging',
+-      'Battery is swollen',
+-      'Phone overheats',
+-      'Heats up with no reason or use',
+-    ],
+-  },
+-  {
+-    category: 'Display & Touch',
+-    summary: 'Black screen, ghost touch, dead touch strip, flicker',
++      'الكاميرا الخلفية مش بتفتح',
++      'الكاميرا الأمامية مش بتفتح',
++      'الصورة مش واضحة',
++      'فيه بقعة في الصورة',
++      'الكاميرا بتهنج أو بتقفل',
++      'الفلاش مش شغال',
++      'الفوكس مش بيثبت',
++    ],
++  },
++  {
++    category: 'الشبكة والإشارة',
+     presets: [
+-      'Black screen after drop while calls and haptics still work',
+-      'Touchscreen has an unresponsive vertical or horizontal strip',
+-      'Green tint or flickering lines at low brightness',
+-      'Touch sometimes does not respond',
+-      'Touch moves by itself (ghost touch)',
+-      'Screen turns off and on by itself or flickers',
+-      'Brightness changes by itself',
+-      'Green or pink lines on the screen',
+-      'Screen is fully white or green',
+-      'No backlight on the screen',
+-      'Hinge or foldable screen problem',
+-    ],
+-  },
+-  {
+-    category: 'Audio & Mic',
+-    summary: 'Muffled calls, distorted speaker, dead voice memo',
++      'الواي فاي مش بيتصل',
++      'الواي فاي بيفصل',
++      'البلوتوث مش بيشتغل',
++      'البلوتوث مش بيلقط',
++      'الشريحة مش بتتقرأ',
++      'الشبكة ضعيفة دايمًا',
++      'الإنترنت ضعيف أو بيفصل',
++      'المكالمات بتفصل لوحدها',
++    ],
++  },
++  {
++    category: 'الصوت',
+     presets: [
+-      'Callers cannot hear me unless speakerphone is on',
+-      'Bottom loudspeaker sounds crackling or very quiet',
+-      'Earpiece audio drops out during calls',
+-      'Loudspeaker is quiet or crackling',
+-      'Cannot hear the caller (earpiece)',
+-      'Earpiece is quiet or noisy',
+-      'The other person cannot hear me (microphone)',
+-      'Sound is distorted',
+-      'Headphones do not work',
++      'السماعة الخارجية واطية أو بتقطع',
++      'مش سامع المتصل (سماعة الأذن)',
++      'سماعة الأذن صوتها واطي أو وش',
++      'الطرف التاني مش بيسمعني (المايك)',
++      'الصوت مشوش',
++      'الهيدفون مش بيشتغل',
+     ],
+   },
+   {
+-    category: 'Camera & Sensors',
+-    summary: 'Blurry focus, black viewfinder, OIS rattle, Face ID',
++    category: 'الأداء والسخونة',
+     presets: [
+-      'Rear camera stays black or crashes camera app',
+-      'Main lens fails to focus and clicks continuously',
+-      'Proximity sensor fails to turn off screen on calls',
+-      'Rear camera does not open',
+-      'Front camera does not open',
+-      'Photos are not clear',
+-      'There is a spot in the photos',
+-      'Camera freezes or closes',
+-      'Flash does not work',
+-      'Focus will not lock',
+-      'Power button',
+-      'Volume button',
+-      'Fingerprint sensor',
+-      'Vibration',
+-      'Proximity sensor during calls',
+-      'Screen rotation sensor',
+-      'Light sensor',
+-    ],
+-  },
+-  {
+-    category: 'Network & Connectivity',
+-    summary: 'No SIM, greyed Wi-Fi, weak 5G signal, Bluetooth drop',
++      'الجهاز بيسخن',
++      'الجهاز بطيء أو بيهنج',
++      'بيعمل ريستارت لوحده',
++      'التطبيقات بتقفل',
++      'الذاكرة ممتلئة',
++      'مشكلة ظهرت بعد التحديث',
++    ],
++  },
++  {
++    category: 'المياه والرطوبة',
+     presets: [
+-      'No Service or Searching stuck with active SIM inserted',
+-      'Wi-Fi and Bluetooth toggle is greyed out',
+-      'Cellular signal drops indoors after screen repair',
+-      'Wi-Fi will not connect',
+-      'Wi-Fi keeps disconnecting',
+-      'Bluetooth does not work',
+-      'Bluetooth does not find devices',
+-      'SIM card is not detected',
+-      'Signal is always weak',
+-      'Mobile internet is weak or drops',
+-      'Calls drop by themselves',
+-    ],
+-  },
+-  {
+-    category: 'Boot & Firmware',
+-    summary: 'Bootloop on logo, recovery freeze, failed update',
++      'نزلت عليه مية أو سوائل',
++      'ظهرت رطوبة جوه الكاميرا',
++      'ظهرت رطوبة تحت الشاشة',
++    ],
++  },
++  {
++    category: 'الأزرار والحساسات',
++    presets: [
++      'زرار الباور',
++      'زرار الصوت',
++      'البصمة',
++      'الاهتزاز',
++      'حساس المكالمات',
++      'حساس دوران الشاشة',
++      'حساس الإضاءة',
++    ],
++  },
++  {
++    category: 'الجهاز لا يعمل',
++    presets: [
++      'مش بيفتح',
++      'معلق على اللوجو',
++      'ريستارت متكرر',
++      'الشاشة سودا والجهاز شغال',
++    ],
++  },
++  {
++    category: 'اللوحة الأم',
+     presets: [
+-      'Stuck in bootloop on manufacturer logo',
+-      'Reboots randomly every 3 minutes with kernel panic',
+-      'Stuck in recovery mode after OS update',
+-      'Phone is slow or freezes',
+-      'Restarts by itself',
+-      'Apps keep closing',
+-      'Storage is full',
+-      'Problem started after an update',
+-      'Will not turn on',
+-      'Stuck on the logo',
+-      'Repeated restarts',
+-      'Screen is black but the phone is on',
+-      'Problem after replacing a part',
+-    ],
+-  },
+-  {
+-    category: 'Other',
+-    summary: 'A feature you cannot find, error messages, anything uncategorised',
++      'مشكلة بعد تغيير قطعة معينة',
++      'سخونة من غير سبب أو استخدام',
++    ],
++  },
++  {
++    category: 'أعطال أخرى',
+     presets: [
+-      'Transferring data to a new phone',
+-      'Backing up my data',
+-      'Changing the ringtone',
+-      'Sharing internet (hotspot)',
+-      'Recording the screen',
+-      'Emergency mode',
+-      'Something else (I will describe it)',
+-      'Error message on the screen',
+-      'Unknown part message',
+-      'Network or sound stopped after a drop',
+-      'Another fault (I will describe it)',
++      'رسالة خطأ على الشاشة',
++      'رسالة قطعة غير معروفة',
++      'الشبكة أو الصوت فصلوا بعد وقعة',
++      'عيب آخر (هكتبه في الوصف)',
+     ],
+   },
+ ];
++
++// اسم الجهاز للعرض من غير تكرار الماركة (زي devName في المخ — «Honor 8A» مش «Honor Honor 8A»)
++export function deviceDisplay(brand: string, model: string): string {
++  const b = String(brand || '').trim();
++  const m = String(model || '').trim();
++  if (!b) return m;
++  const ml = m.toLowerCase();
++  const bl = b.toLowerCase();
++  if (ml.startsWith(bl)) return m;
++  const words = bl.split(/\s+/).filter(Boolean);
++  if (words.some((w) => ml.includes(w))) return m;
++  return `${b} ${m}`;
++}
+diff --git a/src/lib/strings.ts b/src/lib/strings.ts
+index fb51fd1..419efa2 100644
+--- a/src/lib/strings.ts
++++ b/src/lib/strings.ts
+@@ -1,6 +1,97 @@
+ export const STRINGS = {
+- ar: { tagline:'مساعدك الذكي لصيانة الموبايل', hello:'موبايلك محتاج مساعدة؟', hero:'هنفهم المشكلة معاك، خطوة بخطوة.', start:'ابدأ التشخيص', quick:'سريع', free:'مجاني', clear:'خطوات واضحة', categories:'اختار نوع المشكلة', categoriesSub:'أو ابدأ تشخيص جديد وحدد التفاصيل بعدين', recent:'آخر التشخيصات', all:'عرض الكل', empty:'لسه مفيش تشخيصات محفوظة', home:'الرئيسية', history:'السجل', new:'تشخيص جديد', brand:'اختار شركة موبايلك', brandSub:'أول خطوة عشان نفهم جهازك', model:'اختار الموديل', modelSub:'ابحث في القائمة أو اكتب الموديل بنفسك', search:'ابحث عن الموديل', manual:'اكتب الموديل يدويًا', fault:'إيه نوع المشكلة؟', description:'احكيلنا المشكلة', describe:'اكتب التفاصيل اللي لاحظتها وإمتى بدأت', descPlaceholder:'مثال: الموبايل مش بيشحن بعد ما وقع...', system:'نسخة النظام (اختياري)', next:'التالي', back:'رجوع', chat:'المحادثة', technician:'المساعد الفني الذكي', typing:'المساعد بيكتب...', message:'اكتب رسالتك...', send:'إرسال', scan:'فحص مباشر', plan:'خطة الإصلاح', solved:'اتحلت', unsolved:'ما اتحلتش', retry:'حاول تاني', noKey:'نسخة التطبيق محتاجة مفتاح اتصال بالخدمة. تواصل مع مسؤول التطبيق.', rate:'وصلت للحد المتاح مؤقتًا. حاول بعدين.', error:'حصلت مشكلة في الاتصال. حاول تاني.', scanTitle:'فحص الجهاز المباشر', scanInfo:'الفحص هيطلب إذن الكاميرا والميكروفون. فتح المصدر مش دليل على سلامة القطعة، ومش بنخزن الصوت أو الصورة.', runScan:'ابدأ الفحص', scanning:'جاري الفحص...', sendReport:'ابعت النتيجة للمساعد', close:'إغلاق', steps:'خطوات الإصلاح', root:'السبب الأقرب', safety:'تنبيه أمان', resolvedQuestion:'المشكلة اتحلت؟', progress:'الإنجاز', ongoing:'جاري', delete:'حذف', deleteConfirm:'تمسح التشخيص ده؟', noHistory:'ابدأ تشخيصك الأول وهتلاقيه هنا.', selectModel:'اختار أو اكتب موديل', problemRequired:'اكتب وصف المشكلة', planError:'تعذر تحميل الخطة.', ready:'ابدأ المحادثة', privacy:'نسخة السجل محفوظة على جهازك؛ بيانات المحادثة تُرسل لخدمة التشخيص.', preset1:'المشكلة بدأت فجأة', preset2:'المشكلة بدأت بعد وقعة', preset3:'المشكلة بتحصل أحيانًا', chooseBrand:'اختار الشركة الأول', chooseFault:'اختار نوع المشكلة', saved:'تم حفظ النتيجة محليًا', reportText:'نتيجة الفحص المباشر', cancel:'إلغاء', open:'فتح', scanNote:'قراءات غير متاحة لا تعني وجود عطل.', checking:'جاري الاتصال...', device:'الجهاز', permission:'بموافقتك فقط', done:'تم', chatEnd:'انتهت المحادثة',
+- faults:['الشحن والطاقة','البطارية والسخونة','الشاشة واللمس','الصوت والميكروفون','الكاميرا والحساسات','الشبكة والاتصال','التشغيل والنظام'], summaries:['الشحن أو تشغيل الجهاز','تفريغ أو حرارة غير معتادة','الصورة أو الاستجابة للمس','السماعة أو تسجيل الصوت','التصوير أو المستشعرات','الواي فاي أو الشبكة','الإقلاع وتحديث النظام'] },
+- en: { tagline:'Your smart phone repair assistant', hello:'Phone acting up?', hero:'Let’s understand the problem, one step at a time.', start:'Start diagnosis', quick:'Fast', free:'Free', clear:'Clear steps', categories:'Choose a problem', categoriesSub:'Or start a new diagnosis and choose later', recent:'Recent diagnoses', all:'View all', empty:'No diagnoses saved yet', home:'Home', history:'History', new:'New diagnosis', brand:'Choose your phone brand', brandSub:'Let’s start with your device', model:'Choose the model', modelSub:'Search the list or type the model yourself', search:'Search models', manual:'Enter model manually', fault:'What is the problem?', description:'Tell us what happened', describe:'Share the details you noticed and when it started', descPlaceholder:'Example: My phone stopped charging after a fall...', system:'System version (optional)', next:'Continue', back:'Back', chat:'Conversation', technician:'AI repair assistant', typing:'Assistant is typing...', message:'Write a message...', send:'Send', scan:'Live check', plan:'Repair plan', solved:'Solved', unsolved:'Not solved', retry:'Try again', noKey:'This app build needs a service access key. Contact the app administrator.', rate:'The current limit has been reached. Please try later.', error:'Could not connect. Please try again.', scanTitle:'Live device check', scanInfo:'The check requests camera and microphone access. Opening a source does not prove hardware health. Audio and video are not stored.', runScan:'Start check', scanning:'Checking...', sendReport:'Send results to assistant', close:'Close', steps:'Repair steps', root:'Most likely cause', safety:'Safety notice', resolvedQuestion:'Is the issue resolved?', progress:'Progress', ongoing:'In progress', delete:'Delete', deleteConfirm:'Delete this diagnosis?', noHistory:'Your diagnoses will appear here.', selectModel:'Choose or enter a model', problemRequired:'Describe the problem', planError:'Could not load the plan.', ready:'Start conversation', privacy:'A copy of your history stays on this device; conversation data is sent to the diagnosis service.', preset1:'It started suddenly', preset2:'It started after a fall', preset3:'It happens occasionally', chooseBrand:'Choose a brand first', chooseFault:'Choose a problem', saved:'Result saved locally', reportText:'Live check results', cancel:'Cancel', open:'Open', scanNote:'Unavailable readings do not indicate a fault.', checking:'Connecting...', device:'Device', permission:'Only with your permission', done:'Done', chatEnd:'Conversation ended',
+- faults:['Power & charging','Battery & thermal','Display & touch','Audio & microphone','Camera & sensors','Network & connectivity','Boot & firmware'], summaries:['Charging or powering on','Drain or unusual heat','Picture or touch response','Speaker or sound recording','Camera or sensors','Wi-Fi or network','Startup or system updates'] },
++ ar: { tagline:'مساعدك الذكي لصيانة الموبايل', hello:'موبايلك محتاج مساعدة؟', hero:'هنفهم المشكلة معاك، خطوة بخطوة.', start:'ابدأ التشخيص', quick:'سريع', free:'مجاني', clear:'خطوات واضحة', categories:'اختار نوع المشكلة', categoriesSub:'أو ابدأ تشخيص جديد وحدد التفاصيل بعدين', recent:'آخر التشخيصات', all:'عرض الكل', empty:'لسه مفيش تشخيصات محفوظة', home:'الرئيسية', history:'السجل', new:'تشخيص جديد', brand:'اختار شركة موبايلك', brandSub:'أول خطوة عشان نفهم جهازك', model:'اختار الموديل', modelSub:'ابحث في القائمة أو اكتب الموديل بنفسك', search:'ابحث عن الموديل', manual:'اكتب الموديل يدويًا', fault:'إيه نوع المشكلة؟', description:'احكيلنا المشكلة', describe:'اكتب التفاصيل اللي لاحظتها وإمتى بدأت', descPlaceholder:'مثال: الموبايل مش بيشحن بعد ما وقع...', system:'نسخة النظام (اختياري)', next:'التالي', back:'رجوع', chat:'المحادثة', technician:'المساعد الفني الذكي', typing:'المساعد بيكتب...', message:'اكتب رسالتك...', send:'إرسال', scan:'فحص مباشر', plan:'خطة الإصلاح', solved:'اتحلت', unsolved:'ما اتحلتش', retry:'حاول تاني', noKey:'نسخة التطبيق محتاجة مفتاح اتصال بالخدمة. تواصل مع مسؤول التطبيق.', rate:'وصلت للحد المتاح مؤقتًا. حاول بعدين.', error:'حصلت مشكلة في الاتصال. حاول تاني.', scanTitle:'فحص الجهاز المباشر', scanInfo:'الفحص هيطلب إذن الكاميرا والميكروفون. فتح المصدر مش دليل على سلامة القطعة، ومش بنخزن الصوت أو الصورة.', runScan:'ابدأ الفحص', scanning:'جاري الفحص...', sendReport:'ابعت النتيجة للمساعد', close:'إغلاق', steps:'خطوات الإصلاح', root:'السبب الأقرب', safety:'تنبيه أمان', resolvedQuestion:'المشكلة اتحلت؟', progress:'الإنجاز', ongoing:'جاري', delete:'حذف', deleteConfirm:'تمسح التشخيص ده؟', noHistory:'ابدأ تشخيصك الأول وهتلاقيه هنا.', selectModel:'اختار أو اكتب موديل', problemRequired:'اكتب وصف المشكلة', planError:'تعذر تحميل الخطة.', ready:'ابدأ المحادثة', privacy:'نسخة السجل محفوظة على جهازك؛ بيانات المحادثة تُرسل لخدمة التشخيص.', chooseBrand:'اختار الشركة الأول', chooseFault:'اختار نوع المشكلة', saved:'تم حفظ النتيجة محليًا', reportText:'نتيجة الفحص المباشر', cancel:'إلغاء', open:'فتح', scanNote:'قراءات غير متاحة لا تعني وجود عطل.', checking:'جاري الاتصال...', device:'الجهاز', permission:'بموافقتك فقط', done:'تم', chatEnd:'انتهت المحادثة',
++ pickFault:'اختار العيب بالتحديد',otherFault:'عيب هكتبه بنفسي',faults:["ميزة أو إعداد مش عارف أشغّله","الشاشة واللمس","البطارية والشحن","الكاميرا","الشبكة والإشارة","الصوت","الأداء والسخونة","المياه والرطوبة","الأزرار والحساسات","الجهاز لا يعمل","اللوحة الأم","أعطال أخرى"], summaries:["مشكلة في ميزة أو إعداد","الصورة أو الاستجابة للمس","الشحن أو عمر البطارية","التصوير","الواي فاي أو الشبكة","السماعة أو الميكروفون","السخونة أو بطء الأداء","تعرض للسوائل","الأزرار أو الحساسات","مش بيشتغل","مشاكل اللوحة","أعطال أخرى"] },
++ en: { tagline:'Your smart phone repair assistant', hello:'Phone acting up?', hero:'Let’s understand the problem, one step at a time.', start:'Start diagnosis', quick:'Fast', free:'Free', clear:'Clear steps', categories:'Choose a problem', categoriesSub:'Or start a new diagnosis and choose later', recent:'Recent diagnoses', all:'View all', empty:'No diagnoses saved yet', home:'Home', history:'History', new:'New diagnosis', brand:'Choose your phone brand', brandSub:'Let’s start with your device', model:'Choose the model', modelSub:'Search the list or type the model yourself', search:'Search models', manual:'Enter model manually', fault:'What is the problem?', description:'Tell us what happened', describe:'Share the details you noticed and when it started', descPlaceholder:'Example: My phone stopped charging after a fall...', system:'System version (optional)', next:'Continue', back:'Back', chat:'Conversation', technician:'AI repair assistant', typing:'Assistant is typing...', message:'Write a message...', send:'Send', scan:'Live check', plan:'Repair plan', solved:'Solved', unsolved:'Not solved', retry:'Try again', noKey:'This app build needs a service access key. Contact the app administrator.', rate:'The current limit has been reached. Please try later.', error:'Could not connect. Please try again.', scanTitle:'Live device check', scanInfo:'The check requests camera and microphone access. Opening a source does not prove hardware health. Audio and video are not stored.', runScan:'Start check', scanning:'Checking...', sendReport:'Send results to assistant', close:'Close', steps:'Repair steps', root:'Most likely cause', safety:'Safety notice', resolvedQuestion:'Is the issue resolved?', progress:'Progress', ongoing:'In progress', delete:'Delete', deleteConfirm:'Delete this diagnosis?', noHistory:'Your diagnoses will appear here.', selectModel:'Choose or enter a model', problemRequired:'Describe the problem', planError:'Could not load the plan.', ready:'Start conversation', privacy:'A copy of your history stays on this device; conversation data is sent to the diagnosis service.', chooseBrand:'Choose a brand first', chooseFault:'Choose a problem', saved:'Result saved locally', reportText:'Live check results', cancel:'Cancel', open:'Open', scanNote:'Unavailable readings do not indicate a fault.', checking:'Connecting...', device:'Device', permission:'Only with your permission', done:'Done', chatEnd:'Conversation ended',
++ pickFault:'Pick the specific fault',otherFault:'A fault I will type myself',faults:["A feature or setting I can't use","Screen and touch","Battery and charging","Camera","Network and signal","Sound","Performance and heat","Water and moisture","Buttons and sensors","Device not working","Motherboard","Other faults"], summaries:["A feature or setting","Picture or touch","Charging or battery life","Photography","Wi-Fi or network","Speaker or microphone","Heat or slow performance","Liquid exposure","Buttons or sensors","Not turning on","Board issues","Other faults"] },
+ } as const;
++
++export const FAULT_TEXT: Record<string,string> = {
++  "ميزة أو إعداد مش عارف أشغّله": "A feature or setting I can't use",
++  "الشاشة واللمس": "Screen and touch",
++  "البطارية والشحن": "Battery and charging",
++  "الكاميرا": "Camera",
++  "الشبكة والإشارة": "Network and signal",
++  "الصوت": "Sound",
++  "الأداء والسخونة": "Performance and heat",
++  "المياه والرطوبة": "Water and moisture",
++  "الأزرار والحساسات": "Buttons and sensors",
++  "الجهاز لا يعمل": "Device not working",
++  "اللوحة الأم": "Motherboard",
++  "أعطال أخرى": "Other faults",
++  "الكاميرا المنبثقة مش بتطلع": "Pop-up camera not moving",
++  "نقل البيانات": "Data transfer",
++  "النسخ الاحتياطي": "Backup",
++  "تغيير الرنة": "Changing the ringtone",
++  "مشاركة الإنترنت": "Internet sharing",
++  "تسجيل الشاشة": "Screen recording",
++  "وضع الطوارئ": "Emergency mode",
++  "حاجة تانية (هكتبها في الوصف)": "Something else (I'll describe it)",
++  "اللمس مش بيستجيب أحيانًا": "Touch sometimes doesn't respond",
++  "اللمس بيتحرك لوحده": "Touch moves by itself",
++  "الشاشة بتطفي وتنوّر لوحدها أو بتترعش": "Screen turns off and on or flickers",
++  "السطوع بيتغير لوحده": "Brightness changes by itself",
++  "خطوط خضرا أو وردي في الشاشة": "Green or pink lines on the screen",
++  "الشاشة بيضا أو خضرا بالكامل": "Screen fully white or green",
++  "مفيش إضاءة في الشاشة": "No screen backlight",
++  "مشكلة في المفصلة أو الشاشة القابلة للطي": "Hinge or foldable screen problem",
++  "البطارية بتخلص بسرعة": "Battery drains fast",
++  "النسبة بتعلى أو بتنقص فجأة": "Percentage jumps up or down",
++  "الموبايل بيفصل وفيه شحن": "Phone shuts off while it has charge",
++  "بيفصل ولما يفتح النسبة تبقى أعلى أو أقل": "Shuts off, then percentage is higher or lower",
++  "النسبة ثابتة وبعدين تقع مرة واحدة": "Percentage stuck, then drops suddenly",
++  "مش بيشحن": "Not charging",
++  "الشحن بطيء": "Slow charging",
++  "الشحن بيفصل ويوصل": "Charging disconnects and reconnects",
++  "البطارية بتسخن وقت الشحن": "Battery gets hot while charging",
++  "البطارية منفوخة": "Swollen battery",
++  "الشاحن أو المنفذ فيه مشكلة": "Charger or port problem",
++  "الشحن السريع مش شغال": "Fast charging not working",
++  "رسالة رطوبة في منفذ الشحن": "Moisture warning in charging port",
++  "الكاميرا الخلفية مش بتفتح": "Rear camera won't open",
++  "الكاميرا الأمامية مش بتفتح": "Front camera won't open",
++  "الصورة مش واضحة": "Picture is not clear",
++  "فيه بقعة في الصورة": "Spot in the picture",
++  "الكاميرا بتهنج أو بتقفل": "Camera freezes or closes",
++  "الفلاش مش شغال": "Flash not working",
++  "الفوكس مش بيثبت": "Focus is unstable",
++  "الواي فاي مش بيتصل": "Wi-Fi won't connect",
++  "الواي فاي بيفصل": "Wi-Fi disconnects",
++  "البلوتوث مش بيشتغل": "Bluetooth not working",
++  "البلوتوث مش بيلقط": "Bluetooth can't find devices",
++  "الشريحة مش بتتقرأ": "SIM not detected",
++  "الشبكة ضعيفة دايمًا": "Signal always weak",
++  "الإنترنت ضعيف أو بيفصل": "Internet weak or dropping",
++  "المكالمات بتفصل لوحدها": "Calls drop by themselves",
++  "السماعة الخارجية واطية أو بتقطع": "Loudspeaker quiet or choppy",
++  "مش سامع المتصل (سماعة الأذن)": "Can't hear the caller (earpiece)",
++  "سماعة الأذن صوتها واطي أو وش": "Earpiece quiet or noisy",
++  "الطرف التاني مش بيسمعني (المايك)": "The other side can't hear me (mic)",
++  "الصوت مشوش": "Distorted sound",
++  "الهيدفون مش بيشتغل": "Headphones not working",
++  "الجهاز بيسخن": "Device gets hot",
++  "الجهاز بطيء أو بيهنج": "Device slow or freezing",
++  "بيعمل ريستارت لوحده": "Restarts by itself",
++  "التطبيقات بتقفل": "Apps close",
++  "الذاكرة ممتلئة": "Storage full",
++  "مشكلة ظهرت بعد التحديث": "Problem appeared after an update",
++  "نزلت عليه مية أو سوائل": "Water or liquid got on it",
++  "ظهرت رطوبة جوه الكاميرا": "Moisture inside the camera",
++  "ظهرت رطوبة تحت الشاشة": "Moisture under the screen",
++  "زرار الباور": "Power button",
++  "زرار الصوت": "Volume button",
++  "البصمة": "Fingerprint",
++  "الاهتزاز": "Vibration",
++  "حساس المكالمات": "Proximity sensor",
++  "حساس دوران الشاشة": "Screen rotation sensor",
++  "حساس الإضاءة": "Light sensor",
++  "مش بيفتح": "Won't turn on",
++  "معلق على اللوجو": "Stuck on the logo",
++  "ريستارت متكرر": "Boot loop",
++  "الشاشة سودا والجهاز شغال": "Black screen while the device is on",
++  "مشكلة بعد تغيير قطعة معينة": "Problem after replacing a part",
++  "سخونة من غير سبب أو استخدام": "Heat without reason or use",
++  "رسالة خطأ على الشاشة": "Error message on screen",
++  "رسالة قطعة غير معروفة": "Unknown part message",
++  "الشبكة أو الصوت فصلوا بعد وقعة": "Network or sound lost after a drop",
++  "عيب آخر (هكتبه في الوصف)": "Other fault (I'll describe it)",
++};
+diff --git a/src/types.ts b/src/types.ts
+index 003ea38..561e63f 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -3,19 +3,25 @@ export type AppLanguage = 'ar' | 'en';
+ export type AppScreen = 'home' | 'diagnose' | 'results' | 'knowledge';
+ 
+ export type FaultCategory =
+-  | 'Power & Charging'
+-  | 'Battery & Thermal'
+-  | 'Display & Touch'
+-  | 'Audio & Mic'
+-  | 'Camera & Sensors'
+-  | 'Network & Connectivity'
+-  | 'Boot & Firmware'
+-  | 'Other';
++  | 'ميزة أو إعداد مش عارف أشغّله'
++  | 'الشاشة واللمس'
++  | 'البطارية والشحن'
++  | 'الكاميرا'
++  | 'الشبكة والإشارة'
++  | 'الصوت'
++  | 'الأداء والسخونة'
++  | 'المياه والرطوبة'
++  | 'الأزرار والحساسات'
++  | 'الجهاز لا يعمل'
++  | 'اللوحة الأم'
++  | 'أعطال أخرى';
+ 
+ export interface DeviceSelection {
+   brand: string;
+   model: string;
+   faultCategory: FaultCategory;
++  /** العيب بالتحديد كما يختاره المستخدم (نظير القوائم في الموقع) */
++  fault: string;
+   faultDescription: string;
+ }
+ 
+-- 
+2.39.5
+

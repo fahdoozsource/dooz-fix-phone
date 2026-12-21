@@ -4,6 +4,7 @@ import { getKnowledge } from './src/data/knowledge.js';
 import { getStr, DEFAULT_LANG, normLang } from './src/strings.js';
 import { loadKbEntries, buildKbText, recordShown, sanitizeLearn, planOutcome, applyDelta, isProvenEntry, toPublicFix, browseKbFixes } from './src/kb.js';
 import { errOut } from './src/gemini.js';
+import { firstUserText } from './src/text.js';
 import { formatPrices } from './src/prices.js';
 import { loadProfile, researchProfile } from './src/profile.js';
 import { makeCtx, runAgent, STATUS } from './src/core/contract.js';
@@ -21,6 +22,9 @@ import { rateLimited, tooMany, dailyQuota, safeEqual, signSession, verifySession
 import { researchPopular } from './src/agents/phone-researcher.js';
 import { analyzeCharging, validateAnalysis } from './src/analysis.js';
 import { deepAnalyst } from './src/agents/deep-analyst.js';
+import { handleShield } from './src/shield/routes.js';
+import { shieldDailyResearch, shieldWeeklyDigest } from './src/shield/researcher.js';
+import { withSecurityHeaders, screenRequest, auditRequest } from './src/shield/guardian.js';
 
 const MAX_USER_MESSAGES = 6;
 
@@ -238,11 +242,9 @@ async function appGate(request, env, next) {
 const appLang = (l) => (String(l || '').toLowerCase().startsWith('en') ? 'en' : 'ar-eg');
 
 function appFirstUserText(dev, lang) {
-  const fault = String(dev.faultCategory || '').slice(0, 80);
+  const fault = String(dev.fault || dev.faultCategory || '').slice(0, 80);
   const desc = String(dev.faultDescription || '').slice(0, 800);
-  return lang === 'en'
-    ? 'Hello, I have a ' + dev.brand + ' ' + dev.model + '. The problem: ' + fault + (desc ? '. ' + desc : '')
-    : 'السلام عليكم، معايا ' + dev.brand + ' ' + dev.model + '، والمشكلة: ' + fault + (desc ? '. ' + desc : '');
+  return firstUserText(dev.brand, dev.model, fault, desc, lang);
 }
 
 function appMessages(dev, history, lang) {
@@ -289,7 +291,7 @@ async function appDiagnose(d, env, ctx, ip) {
   const lang = appLang(d.language);
   const messages = appMessages(dev, d.history, lang);
   const out = await runDiagnose({
-    lang, brand: dev.brand, model: dev.model, fault: dev.faultCategory, desc: dev.faultDescription, os: '', messages, learn: d.learn,
+    lang, brand: dev.brand, model: dev.model, fault: String(dev.fault || dev.faultCategory || ''), desc: dev.faultDescription, os: '', messages, learn: d.learn,
     sess: d.sessionId
   }, env, ctx, ip, false, { legacyQuota: !d.sessionId });
   return { out, lang, userCount: messages.filter((m) => m.role === 'user').length };
@@ -444,6 +446,18 @@ async function routeRequest(request, env, ctx) {
       return post(() => (rateLimited(request, 'analyze') ? tooMany() : handleAppAnalyze(request, env, ctx)));
     }
     if (url.pathname === '/api/models') return handleModels(env);
+    // ── Dooz Shield: صفحة الحماية + مسارات الفحص (جديدة بالكامل، الحدود القائمة ما اتلمستش) ──
+    if (url.pathname.startsWith('/api/shield/')) {
+      if (url.pathname === '/api/shield/research') {
+        // تشغيل الباحث الآن — لصاحب الموقع بس (زي نمط /api/seo/report)
+        if (!isOwnerRequest(request, env)) return jsonResponse({ error: 'unauthorized', code: 'owner' }, 401);
+        try { return jsonResponse(await shieldDailyResearch(env)); }
+        catch (e) { console.log('[shield] research failed:', e && e.message); return jsonResponse({ ok: false, reason: 'research_failed' }, 503); }
+      }
+      // مراجعة سجل الرصد الكامل — لصاحب الموقع بس
+      if (url.pathname === '/api/shield/audit' && !isOwnerRequest(request, env)) return jsonResponse({ error: 'unauthorized', code: 'owner' }, 401);
+      return handleShield(request, env, ctx, url);
+    }
     if (url.pathname === '/api/seo/report') {
       // تقرير وكيل السيو وتشغّيله الآن — لصاحب الموقع بس (مفتاح الهيدر X-Owner-Key)
       // معزول ديناميكيًا: أي عطل في وكيل السيو ما يوقعش الموقع
@@ -475,6 +489,10 @@ async function routeRequest(request, env, ctx) {
     if (url.pathname === GOOGLE_VERIFY_PATH) return googleVerify();
     if (url.pathname === '/robots.txt') return robotsTxt(url.origin);
     if (url.pathname === '/sitemap.xml') return sitemapXml(url.origin);
+    // صفحة الشيلد (الصفحة التانية داخل الموقع) — بوابة الحماية والكشف
+    if (url.pathname === '/shield' || url.pathname === '/shield/') {
+      return env.ASSETS.fetch(new Request(new URL('/shield/index.html', url.origin)));
+    }
     if (url.pathname === '/' || url.pathname === '/index.html') return withSeoTags(request, env, url.origin);
     return env.ASSETS.fetch(request);
 }
@@ -482,17 +500,35 @@ async function routeRequest(request, env, ctx) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // حارس الموقع: رصد محاولات الهجوم في الرابط والـUA قبل أي معالجة (الرصد إجباري، والحجب للحالات القاطعة)
+    const screen = screenRequest(request, '');
+    if (screen.blocked) {
+      ctx.waitUntil(auditRequest(request, env, { blocked: true, findings: screen.findings.map((f) => f.key) }));
+      return withSecurityHeaders(jsonResponse({ error: 'forbidden', code: 'blocked' }, 403), url.pathname);
+    }
+    let res;
     if (url.pathname.startsWith('/api/')) {
       const preflight = request.method === 'OPTIONS' && APP_ORIGINS.includes(request.headers.get('Origin') || '');
-      if (preflight || request.headers.has('X-App-Key')) return appGate(request, env, () => routeRequest(request, env, ctx));
+      if (preflight || request.headers.has('X-App-Key')) res = await appGate(request, env, () => routeRequest(request, env, ctx));
+      else res = await routeRequest(request, env, ctx);
+    } else {
+      res = await routeRequest(request, env, ctx);
     }
-    return routeRequest(request, env, ctx);
+    return withSecurityHeaders(res, url.pathname);
   },
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(runAgent('weeklyAnalyst', weeklyDigest, makeCtx({ env })));
-    // الباحث بيشتغل بعد التحديث الأسبوعي (مش معاه) عشان ما نضغطش على حصة Gemini
-    ctx.waitUntil(weeklyUpdate(env)
-      .catch((e) => console.log('[weekly]', e && e.message))
-      .then(() => runAgent('phoneResearcher', researchPopular, makeCtx({ env }))));
+    // cron واحد يومي (0 2:00 UTC) — الحساب عليه مشاريع تانية والحد لكل الحساب، فمفيش cron زيادة:
+    // - كل يوم: باحث الشيلد + التدقيق الذادي (دورة الحماية والتحديث)
+    // - الاثنين بس: سلسلة التحديث الأسبوعي كما هي بالظبط (نفس الإيقاع الأسبوعي — اتنقلت من 3 لـ2 صباحًا)
+    ctx.waitUntil(shieldDailyResearch(env).catch((e) => console.log('[shield-daily]', e && e.message)));
+    if (new Date().getUTCDay() === 1) {
+      ctx.waitUntil(runAgent('weeklyAnalyst', weeklyDigest, makeCtx({ env })));
+      // الباحث بيشتغل بعد التحديث الأسبوعي (مش معاه) عشان ما نضغطش على حصة Gemini
+      ctx.waitUntil(weeklyUpdate(env)
+        .catch((e) => console.log('[weekly]', e && e.message))
+        .then(() => runAgent('phoneResearcher', researchPopular, makeCtx({ env }))));
+      // ملخص الحماية الأسبوعي (تقرير الحارس والباحث)
+      ctx.waitUntil(shieldWeeklyDigest(env).catch((e) => console.log('[shield-weekly]', e && e.message)));
+    }
   }
 };

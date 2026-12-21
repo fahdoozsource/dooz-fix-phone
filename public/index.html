@@ -316,6 +316,7 @@ html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
     <div class="tagline">لتشخيص مشاكل وأعطال الهواتف</div>
     <p>اشرح مشكلة موبايلك واعرف السبب والحل في دقايق</p>
     <div class="app-hook"><b>تشخيص أدق</b><span>حمّل التطبيق وفحص موبايلك من جوه</span></div>
+    <div class="app-hook"><a href="/shield" style="color:inherit;text-decoration:none;display:block"><b>🛡️ درع الحماية — Dooz Shield</b><span>افحص أي رابط أو ملف أو APK قبل ما تفتحه أو تثبّته</span></a></div>
   </div>
 
   <div id="setup">
@@ -385,7 +386,7 @@ html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
 </div>
 
 <footer class="site-foot">
-  <nav aria-label="روابط الموقع"><a href="/guides/">أدلة أعطال الموبايلات الشائعة</a> · <a href="/privacy">سياسة الخصوصية</a></nav>
+  <nav aria-label="روابط الموقع"><a href="/shield">🛡️ درع الحماية</a> · <a href="/guides/">أدلة أعطال الموبايلات الشائعة</a> · <a href="/privacy">سياسة الخصوصية</a></nav>
 </footer>
 
 <div class="modal-back" id="modalMissing" role="dialog" aria-modal="true" aria-labelledby="mmTitle">
@@ -917,9 +918,16 @@ html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
     document.getElementById('setup').style.display = 'none';
     document.getElementById('chat').style.display = 'flex';
     document.body.classList.add('chatting');
+    const dn = (function () {
+      const b = String(info.brand || '').trim(), m = String(info.model || '').trim();
+      const ml = m.toLowerCase(), bl = b.toLowerCase();
+      if (!b || ml.startsWith(bl)) return m;
+      const words = bl.split(/[\s/]+/).filter((w) => w.length >= 3);
+      return words.some((w) => ml.includes(w)) ? m : (b + ' ' + m).trim();
+    })();
     const first = EN
-      ? 'Hello, I have a ' + info.brand + ' ' + info.model + ', and the problem is: ' + T(faultEl.value) + (info.desc ? '. ' + info.desc : '')
-      : 'السلام عليكم، معايا ' + info.brand + ' ' + info.model + '، والمشكلة: ' + faultEl.value + (info.desc ? '. ' + info.desc : '');
+      ? 'Hello, I have a ' + dn + ', and the problem is: ' + T(faultEl.value) + (info.desc ? '. ' + info.desc : '')
+      : 'السلام عليكم، معايا ' + dn + '، والمشكلة: ' + faultEl.value + (info.desc ? '. ' + info.desc : '');
     messages.push({ role: 'user', text: first });
     recordStart(); saveActive();
     addMsg(first, 'me');
