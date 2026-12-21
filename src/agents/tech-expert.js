@@ -4,7 +4,7 @@
 import { ok, fail } from '../core/contract.js';
 import { buildSystemPrompt } from '../prompt.js';
 import { callGemini, extractAnswer, MODELS, MAIN_TIMEOUT_MS, TOTAL_BUDGET_MS } from '../gemini.js';
-import { parseTagged } from '../text.js';
+import { parseTagged, isOtherDeviceMisfire, isOtherDeviceReply } from '../text.js';
 import { sanitizeBase64 } from '../api.js';
 import { hash36, normKey } from '../kb.js';
 
@@ -83,7 +83,7 @@ export async function techExpert(ctx) {
   // الموديلات الأخف أولًا (MODELS = ترتيب الأصل) عشان الرد يفضل سريع
   const opts = isFirstReply
     ? { models: MODELS, timeoutMs: MAIN_TIMEOUT_MS, maxTokens: 4500, temperature: 0.2 }
-    : { models: MODELS, timeoutMs: 20000, maxTokens: 700, temperature: 0.2 };
+    : { models: MODELS, timeoutMs: 15000, maxTokens: 700, temperature: 0.2 };
 
   let result = await callGemini(ctx.key, body, ctx.startedAt, opts);
   // عطل مؤقت في المتابعة: محاولة كمان لو لسه فيه وقت
@@ -102,6 +102,20 @@ export async function techExpert(ctx) {
     const retry = await callGemini(ctx.key, fixBody, ctx.startedAt, { ...opts, temperature: 0.1 });
     const fixed = retry.ok ? extractAnswer(retry.json) : '';
     if (!needsRepair(fixed, isFeature, isFirstReply)) raw = fixed;
+  }
+
+  // حارس حتمي: جملة «جهاز تاني» على سؤال عن نفس الجهاز (ذكر قطعة أو اسم جهازه) = غلط الموديل → إعادة واحدة بتنبيه تصحيحي
+  const pi = ctx.promptInput || {};
+  if (
+    isOtherDeviceMisfire(raw, rawMessages || [], pi.brand, pi.modelName) &&
+    Date.now() - ctx.startedAt < TOTAL_BUDGET_MS - REPAIR_MIN_BUDGET_MS
+  ) {
+    const fixBody = JSON.parse(JSON.stringify(body));
+    fixBody.systemInstruction.parts[0].text +=
+      '\n\nتنبيه حرج: سؤال العميل الحالي عن نفس الجهاز المحدد (ذكر قطعة غيار أو سعرًا أو عطلًا في جهازه) وليس عن جهاز آخر. أعد الإجابة عن نفس الجهاز فقط، ولا تكتب جملة الجهاز التاني.';
+    const retry = await callGemini(ctx.key, fixBody, ctx.startedAt, { ...opts, temperature: 0.1 });
+    const fixed = retry.ok ? extractAnswer(retry.json) : '';
+    if (fixed.trim() && !isOtherDeviceReply(fixed)) raw = fixed;
   }
   await setCachedDiag(ctx, raw);
   return ok('techExpert', { raw });

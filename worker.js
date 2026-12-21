@@ -4,6 +4,7 @@ import { getKnowledge } from './src/data/knowledge.js';
 import { getStr, DEFAULT_LANG, normLang } from './src/strings.js';
 import { loadKbEntries, buildKbText, recordShown, sanitizeLearn, planOutcome, applyDelta, isProvenEntry, toPublicFix, browseKbFixes } from './src/kb.js';
 import { errOut } from './src/gemini.js';
+import { firstUserText } from './src/text.js';
 import { formatPrices } from './src/prices.js';
 import { loadProfile, researchProfile } from './src/profile.js';
 import { makeCtx, runAgent, STATUS } from './src/core/contract.js';
@@ -238,11 +239,9 @@ async function appGate(request, env, next) {
 const appLang = (l) => (String(l || '').toLowerCase().startsWith('en') ? 'en' : 'ar-eg');
 
 function appFirstUserText(dev, lang) {
-  const fault = String(dev.faultCategory || '').slice(0, 80);
+  const fault = String(dev.fault || dev.faultCategory || '').slice(0, 80);
   const desc = String(dev.faultDescription || '').slice(0, 800);
-  return lang === 'en'
-    ? 'Hello, I have a ' + dev.brand + ' ' + dev.model + '. The problem: ' + fault + (desc ? '. ' + desc : '')
-    : 'السلام عليكم، معايا ' + dev.brand + ' ' + dev.model + '، والمشكلة: ' + fault + (desc ? '. ' + desc : '');
+  return firstUserText(dev.brand, dev.model, fault, desc, lang);
 }
 
 function appMessages(dev, history, lang) {
@@ -289,7 +288,7 @@ async function appDiagnose(d, env, ctx, ip) {
   const lang = appLang(d.language);
   const messages = appMessages(dev, d.history, lang);
   const out = await runDiagnose({
-    lang, brand: dev.brand, model: dev.model, fault: dev.faultCategory, desc: dev.faultDescription, os: '', messages, learn: d.learn,
+    lang, brand: dev.brand, model: dev.model, fault: String(dev.fault || dev.faultCategory || ''), desc: dev.faultDescription, os: '', messages, learn: d.learn,
     sess: d.sessionId
   }, env, ctx, ip, false, { legacyQuota: !d.sessionId });
   return { out, lang, userCount: messages.filter((m) => m.role === 'user').length };

@@ -52,7 +52,84 @@ export function detectSignal(text) {
 export function devName(brand, model) {
   const b = String(brand || '').trim(), m = String(model || '').trim();
   if (!b || b === 'هاتف آخر') return m;
-  return m.toLowerCase().startsWith(b.toLowerCase()) ? m : (b + ' ' + m).trim();
+  const ml = m.toLowerCase(), bl = b.toLowerCase();
+  if (ml.startsWith(bl)) return m;
+  // الموديل بيحوي اسم الماركة أو جزء منها (زي «Apple iPhone» + «iPhone 14») → الموديل لوحده، من غير تكرار
+  const words = bl.split(/[\s/]+/).filter((w) => w.length >= 3);
+  if (words.some((w) => ml.includes(w))) return m;
+  return (b + ' ' + m).trim();
+}
+
+// أول رسالة للعميل (نفس قالب الموقع بالضبط، واسم الجهاز من غير تكرار الماركة)
+export function firstUserText(brand, model, fault, desc, lang) {
+  const name = devName(brand, model);
+  const f = String(fault || '').trim();
+  const d = String(desc || '').trim();
+  return String(lang || '').toLowerCase().startsWith('en')
+    ? 'Hello, I have a ' + name + '. The problem: ' + f + (d ? '. ' + d : '')
+    : 'السلام عليكم، معايا ' + name + '، والمشكلة: ' + f + (d ? '. ' + d : '');
+}
+
+// كلمات قطع الغيار: ذكرها في سؤال العميل = سؤال عن نفس الجهاز المحدد (مش جهاز تاني)
+const PART_WORDS = [
+  'فلاتة الباور', 'فلاته الباور', 'فلاتة باور', 'فلاته باور', 'فلاتة', 'فلاته', 'الفلاتة',
+  'شاشة', 'بطارية', 'بطاريه', 'سوكت', 'منفذ الشحن', 'تاتش', 'البصمة', 'بصمة',
+  'مايك', 'ميكروفون', 'سماعة', 'كاميرا', 'زرار', 'لوحة الأم', 'اللوحة الأم', 'بوردة', 'البوردة',
+  'غطاء', 'الظهر', 'اهتزاز', 'بيت الشريحة', 'أيسي', 'IC الشحن', 'الشبكة'
+];
+
+export function hasPartWord(text) {
+  const s = String(text || '');
+  return PART_WORDS.some((w) => s.includes(w));
+}
+
+// ماركات تانية غير ماركة الجهاز الحالي
+const OTHER_BRAND_WORDS = [
+  'samsung', 'iphone', 'apple', 'oppo', 'redmi', 'xiaomi', 'realme', 'vivo', 'huawei', 'honor',
+  'tecno', 'infinix', 'nokia', 'sony', 'lg', 'lenovo', 'motorola', 'zte', 'google', 'pixel',
+  'oneplus', 'asus', 'nothing', 'itel', 'nubia',
+  'سامسونج', 'ايفون', 'أيفون', 'أبل', 'اوبو', 'أوبو', 'شاومي', 'ريلمي', 'فيفو', 'هواوي',
+  'هونر', 'تكنو', 'انفنيكس', 'إنفنيكس', 'نوكيا', 'سوني', 'لينوفو', 'موتورولا', 'جوجل', 'وان بلس'
+];
+
+export function mentionsOtherBrand(text, brand) {
+  const s = String(text || '').toLowerCase();
+  const cur = String(brand || '').toLowerCase();
+  return OTHER_BRAND_WORDS.some((w) => s.includes(w) && !cur.includes(w));
+}
+
+// الرد اللي بيقول «روح لجهاز تاني» (الجملة الثابتة أو الوسم)
+export function isOtherDeviceReply(text) {
+  const s = String(text || '');
+  return s.includes('اختيار جهاز تاني') || s.includes('تليفون تاني') || s.includes('another phone');
+}
+
+// هل رد «جهاز تاني» ده غلط وسؤال العميل في الحقيقة عن نفس الجهاز؟
+// الحارس الحتمي: ذكر قطعة أو اسم جهازه في آخر سؤال + مفيش ماركة/موديل تاني + مش وسط حديث عن جهاز تاني
+function mentionsOtherModel(text, model) {
+  const s = String(text || '').toLowerCase();
+  const cur = String(model || '').toLowerCase();
+  const toks = s.match(/[a-z]{0,4}\d{1,4}[a-z]{0,3}/g) || [];
+  return toks.some((t) => t.length >= 2 && !cur.includes(t));
+}
+
+export function isOtherDeviceMisfire(rawAnswer, messages, brand, model) {
+  if (!isOtherDeviceReply(rawAnswer)) return false;
+  const msgs = (Array.isArray(messages) ? messages : []).map((m) => ({
+    role: m && m.role,
+    text: String((m && m.text) || ''),
+  }));
+  const userTexts = msgs.filter((m) => m.role === 'user').map((m) => m.text);
+  if (userTexts.some((t) => mentionsOtherBrand(t, brand) || mentionsOtherModel(t, model))) return false;
+  const last = userTexts[userTexts.length - 1] || '';
+  if (!last.trim()) return false;
+  const ml = String(model || '').toLowerCase().slice(0, 6);
+  const nameHit = ml.length > 2 && last.toLowerCase().includes(ml);
+  if (nameHit) return true;
+  if (!hasPartWord(last)) return false;
+  // وسط حديث عن جهاز تاني (رد سابق بالجملة الثابتة) وسؤال مبهم من غير اسم جهازه → يفضل جهاز تاني
+  const prevBots = msgs.filter((m) => m.role !== 'user').map((m) => m.text);
+  return !prevBots.some((t) => isOtherDeviceReply(t));
 }
 
 // التنظيف وقاموس التصحيح اتنقلوا لوكيل المدقق (أ. هدى)

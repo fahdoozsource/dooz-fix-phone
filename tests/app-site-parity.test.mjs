@@ -1,0 +1,93 @@
+// مطابقة التطبيق↔الموقع (طلب المالك 2026-12-21): قوائم الهواتف والموديلات والاعطال وتحديد العطل
+// لازم تبقى متطابقين بالظبط في الترتيب والمحتوى — أي اختلاف بين الطرفين بيكسر الاختبار ده.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+const siteSrc = fs.readFileSync(new URL('../public/phones.js', import.meta.url), 'utf8');
+const site = JSON.parse(
+  vm.runInNewContext(siteSrc + '\n;JSON.stringify({PHONES, FAULT_CATEGORIES, POPUP_PHONES, POPUP_FAULT})', {}),
+);
+const appCatalog = fs.readFileSync(new URL('../app-fix-phone/src/lib/deviceCatalog.ts', import.meta.url), 'utf8');
+const appI18n = fs.readFileSync(new URL('../app-fix-phone/src/lib/i18n.ts', import.meta.url), 'utf8');
+const siteI18n = fs.readFileSync(new URL('../public/i18n.js', import.meta.url), 'utf8');
+
+const q = (s) => "'" + String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
+
+function parseAppCatalog() {
+  const brands = [];
+  const brandRe = /\{\s*brand: '((?:[^'\\]|\\.)*)',\s*models: \[([\s\S]*?)\]\s*,?\s*\}/g;
+  let m;
+  while ((m = brandRe.exec(appCatalog))) {
+    const models = [...m[2].matchAll(/'((?:[^'\\]|\\.)*)'/g)].map((x) => x[1].replace(/\\'/g, "'"));
+    brands.push({ brand: m[1].replace(/\\'/g, "'"), models });
+  }
+  const cats = [];
+  const catRe = /category: '((?:[^'\\]|\\.)*)',\s*presets: \[([\s\S]*?)\]/g;
+  while ((m = catRe.exec(appCatalog))) {
+    const presets = [...m[2].matchAll(/'((?:[^'\\]|\\.)*)'/g)].map((x) => x[1].replace(/\\'/g, "'"));
+    cats.push({ category: m[1].replace(/\\'/g, "'"), presets });
+  }
+  return { brands, cats };
+}
+
+const app = parseAppCatalog();
+
+test('parity: brand order and content match the site (PHONES keys, Other last)', () => {
+  const siteBrands = Object.keys(site.PHONES);
+  const appBrands = app.brands.map((b) => b.brand);
+  assert.deepEqual(appBrands.slice(0, siteBrands.length), siteBrands, 'brand order must match Object.keys(PHONES)');
+  assert.equal(appBrands[appBrands.length - 1], 'Other', 'Other/مش لاقي جهازك must stay last');
+});
+
+test('parity: models per brand are identical (same list, same order)', () => {
+  for (const [brand, models] of Object.entries(site.PHONES)) {
+    const entry = app.brands.find((b) => b.brand === brand);
+    assert.ok(entry, `app catalog must include brand ${brand}`);
+    assert.deepEqual(entry.models, models, `models of ${brand} must match the site exactly (order included)`);
+  }
+});
+
+test('parity: fault categories order and content match the site', () => {
+  const siteCats = Object.keys(site.FAULT_CATEGORIES);
+  assert.deepEqual(app.cats.map((c) => c.category), siteCats, 'fault category order must match');
+  for (const cat of siteCats) {
+    const entry = app.cats.find((c) => c.category === cat);
+    assert.deepEqual(entry.presets, site.FAULT_CATEGORIES[cat], `faults of «${cat}» must match the site exactly`);
+  }
+});
+
+test('parity: pop-up camera fault data matches the site', () => {
+  assert.ok(appCatalog.includes(site.POPUP_FAULT), 'POPUP_FAULT must exist in the app catalog');
+  for (const [brand, models] of Object.entries(site.POPUP_PHONES)) {
+    const m = appCatalog.match(new RegExp("'" + brand.replace(/[/\\]/g, '\\$&') + "': \\[([\\s\\S]*?)\\]"));
+    assert.ok(m, `POPUP_PHONES must include ${brand}`);
+    const appModels = [...m[1].matchAll(/'((?:[^'\\]|\\.)*)'/g)].map((x) => x[1]);
+    assert.deepEqual(appModels, models, `popup models of ${brand} must match the site`);
+  }
+});
+
+test('parity: app AR presets come from the site verbatim; EN labels follow the site translation map', () => {
+  const arBlock = appI18n.slice(appI18n.indexOf('  ar: {'), appI18n.indexOf('  en: {'));
+  const siteCats = Object.keys(site.FAULT_CATEGORIES);
+  assert.equal(siteCats.length, 12, 'the site has 12 fault categories');
+  for (const cat of siteCats) {
+    assert.ok(arBlock.includes(q(cat) + ': {'), `ar FAULT_I18N must include ${cat}`);
+    for (const f of site.FAULT_CATEGORIES[cat]) {
+      assert.ok(arBlock.includes(q(f)), `ar presets must include «${f}»`);
+    }
+  }
+  const tr = {};
+  for (const m of siteI18n.matchAll(/"((?:[^"\\]|\\.)*)"\s*:\s*"((?:[^"\\]|\\.)*)"/g)) {
+    tr[m[1].replace(/\\"/g, '"')] = m[2].replace(/\\"/g, '"');
+  }
+  for (const cat of siteCats) {
+    if (tr[cat]) assert.ok(appI18n.includes(q(tr[cat])), `EN label for «${cat}» must be the site translation`);
+  }
+});
+
+test('parity: app display helper never repeats the brand (Honor 8A not Honor Honor 8A)', () => {
+  assert.ok(appCatalog.includes('export function deviceDisplay'), 'deviceDisplay must exist');
+  assert.ok(/words\.some\(\(w\) => ml\.includes\(w\)\)/.test(appCatalog), 'deviceDisplay must dedupe brand words');
+});

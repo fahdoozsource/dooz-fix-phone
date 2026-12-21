@@ -35,7 +35,7 @@ function normType(t) {
 const cleanName = (s) => String(s).replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim();
 
 // قطع محددة (من غير «الشريحة» المبهمة) — لاستخراج اسم القطعة لاستعلامات البحث
-const PART_SPECIFIC = ['بيت الشريحة', 'سوكت الشحن', 'سوكت شحن', 'منفذ الشحن', 'أيسي الشحن', 'IC الشحن', 'أيسي الشبكة', 'الفلاتة', 'التاتش', 'البصمة', 'الاهتزاز', 'اللوحة الأم', 'البوردة', 'الغطاء', 'الظهر', 'الميكروفون', 'المايك', 'السماعة', 'الكاميرا', 'البطارية', 'الشاشة', 'زرار'];
+const PART_SPECIFIC = ['بيت الشريحة', 'فلاتة الباور', 'فلاته الباور', 'فلاتة باور', 'فلاته باور', 'سوكت الشحن', 'سوكت شحن', 'منفذ الشحن', 'أيسي الشحن', 'IC الشحن', 'أيسي الشبكة', 'الفلاتة', 'فلاتة', 'فلاته', 'التاتش', 'البصمة', 'الاهتزاز', 'اللوحة الأم', 'البوردة', 'الغطاء', 'الظهر', 'الميكروفون', 'المايك', 'السماعة', 'الكاميرا', 'البطارية', 'الشاشة', 'زرار'];
 
 // اسم القطعة اللي نصح الفني بتغييرها: الأقرب بعد «تغيير/تركيب» أولًا، وإلا آخر ذكر
 export function pickPart(texts) {
@@ -62,12 +62,20 @@ export function pickPart(texts) {
 export function verifyAgainstResearch(parsed, found) {
   const f = toLatinDigits(String(found || '')).replace(/[,٬]/g, '');
   const nums = new Set(f.match(/\d+/g) || []);
-  const norm = (s) => String(s || '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/^ال/, '').replace(/\s+/g, '');
+  // المطابقة بتشيل «ال» من أي مكان (مش من الأول بس): «فلاتة الباور» = «فلاتة باور»
+  const norm = (s) => String(s || '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ال/g, '').replace(/\s+/g, '');
   const fNorm = norm(f);
   const inNums = (v) => nums.has(String(v));
+  const nameHit = (name) => {
+    const nName = norm(name);
+    if (!nName) return true;
+    if (fNorm.includes(nName) || nName.includes(fNorm)) return true;
+    // أي مفردة حقيقية من اسم القطعة (٤ حروف+) موجودة في النتائج = مطابقة
+    return norm(name).length >= 4 && String(name).split(/\s+/).some((t) => norm(t).length >= 4 && fNorm.includes(norm(t)));
+  };
   const parts = new Map();
   for (const [name, vars] of parsed.parts) {
-    const kept = vars.filter((v) => inNums(v.min) && inNums(v.max) && fNorm.includes(norm(name)));
+    const kept = vars.filter((v) => inNums(v.min) && inNums(v.max) && nameHit(name));
     if (kept.length) parts.set(name, kept);
   }
   const lineOk = (l) => (l && inNums(l.min) && inNums(l.max) ? l : null);
@@ -122,7 +130,7 @@ function partEn(name) {
 export function formatPrices(r, S) {
   const note = S.priceNoSource || NO_SOURCE_NOTE;
   const pt = S.partTypes || null;
-  if (r.noPrice) return S.priceFail;
+  if (r.noPrice) return note;
   if (r.self && !r.parts.size && !r.solder && !r.fit && !r.soft) return S.selfFix;
   const lines = [];
   if (r.source !== 'سوق') { lines.push(note); lines.push(''); }
@@ -137,7 +145,7 @@ export function formatPrices(r, S) {
   }
   // بنعرض سعر القطعة بس. السوفت وير يظهر بس لو مفيش قطعة مسعّرة. مفيش مصنعية ولا لحام ولا إجمالي ولا سطر سوق ولا مصدر.
   if (!priced && r.soft) { lines.push(S.softLabel + ' ' + range(S, r.soft.min, r.soft.max)); priced++; }
-  if (!priced) return S.priceFail;
+  if (!priced) return note;
   return lines.join('\n');
 }
 
@@ -216,22 +224,26 @@ export async function lookupPrices(KEY, startedAt, ctx, env) {
     'لحام بسيط على البوردة من 500 إلى 1000؛ لحام دقيق (دوائر الباور أو الشبكة أو الإضاءة) من 1000 إلى 2000؛ شغل المعالج أو الذاكرة من 1800 إلى 3000.\n' +
     device + FORMAT + 'اكتب "مصدر|تقدير".\n';
 
-  // الصفحة بتستنى 60 ثانية بس، فالأسعار لازم تخلص قبلها
-  const left = () => Math.min(TOTAL_BUDGET_MS, 52000) - (Date.now() - startedAt);
+  // الصفحة بتستنى 60 ثانية بس، فالأسعار لازم تخلص قبلها.
+  // المرحلة الأولى (البحث) بسقف صارم 26 ثانية من بدء الطلب — عشان مرحلة التقدير تفضل متاحة دائمًا
+  // (الشكل القديم كان البحث ياكل المهلة كلها والتقدير يتشال → «معرفتش أوصل لسعر» — ممنوع ده يحصل تاني).
+  const t0 = Date.now();
+  const left = () => Math.min(TOTAL_BUDGET_MS, 52000) - (Date.now() - t0);
+  const RESEARCH_CAP_MS = 26000;
   let labourOnly = null;
 
   for (const m of MODELS) {
-    if (left() < 8000) break;
+    if (Date.now() - t0 > RESEARCH_CAP_MS) break;
     const r = await callGemini(KEY, { contents: [{ role: 'user', parts: [{ text: researchPrompt }] }] }, startedAt, {
-      models: [m], timeoutMs: Math.min(22000, left() - 6000), maxTokens: 900, search: true, temperature: 0.1, fc: fcOpt
+      models: [m], timeoutMs: Math.min(22000, Math.max(8000, RESEARCH_CAP_MS - (Date.now() - t0) - 8000)), maxTokens: 900, search: true, temperature: 0.1, fc: fcOpt
     });
     if (!r.ok) continue;
     const found = extractAnswer(r.json);
     if (!found || found.trim().length < 20) continue;
     const g = r.fc && r.fc.used ? { grounded: true, sites: r.fc.sites } : groundingInfo(r.json);
-    if (left() < 4000) break;
+    if (Date.now() - t0 > RESEARCH_CAP_MS) break;
     const c = await callGemini(KEY, { contents: [{ role: 'user', parts: [{ text: convertPrompt(found) }] }] }, startedAt, {
-      models: [MODELS[0]], timeoutMs: Math.min(10000, left()), maxTokens: 600, temperature: 0
+      models: [MODELS[0]], timeoutMs: 10000, maxTokens: 600, temperature: 0
     });
     if (!c.ok) continue;
     let parsed = parsePrices(extractAnswer(c.json));
@@ -246,9 +258,10 @@ export async function lookupPrices(KEY, startedAt, ctx, env) {
     if (!labourOnly) labourOnly = parsed;
   }
 
-  if (left() >= 4000) {
+  // التقدير الإجباري: الأرضية اللي بتضمن سعر تقريبي بدل «معرفتش» — بيشتغل دايمًا ما لم يجهد الوقت كله
+  {
     const r = await callGemini(KEY, { contents: [{ role: 'user', parts: [{ text: estimatePrompt }] }] }, startedAt, {
-      models: MODELS, timeoutMs: Math.min(12000, left()), maxTokens: 600, temperature: 0.1
+      models: MODELS, timeoutMs: Math.min(12000, Math.max(5000, left())), maxTokens: 600, temperature: 0.1
     });
     if (r.ok) {
       const parsed = parsePrices(extractAnswer(r.json));
