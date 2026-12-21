@@ -170,3 +170,14 @@ input[type="file"] { color: var(--muted); }
 .status span:first-child { color: var(--muted); }
 footer { text-align: center; color: var(--muted); padding: 26px 12px 40px; font-size: 14px; }
 footer a { color: var(--accent-2); text-decoration: none; }
+
+/* زرار تحميل التطبيق — نفس ستايل الموقع الرئيسي، بيتحدث لوحده (رابط apk-latest) */
+.dl-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 8px 16px; border-radius: 999px; text-decoration: none;
+  background: rgba(34, 211, 238, .12); border: 1px solid rgba(34, 211, 238, .35);
+  color: inherit; font-size: 13.5px; font-weight: 700; white-space: nowrap;
+  transition: .2s;
+}
+.dl-btn:hover { background: rgba(34, 211, 238, .22); transform: translateY(-1px); }
+@media (max-width: 560px) { .dl-btn { padding: 7px 12px; font-size: 12.5px; } }
