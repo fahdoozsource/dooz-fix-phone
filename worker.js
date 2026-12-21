@@ -24,7 +24,6 @@ import { analyzeCharging, validateAnalysis } from './src/analysis.js';
 import { deepAnalyst } from './src/agents/deep-analyst.js';
 import { handleShield } from './src/shield/routes.js';
 import { shieldDailyResearch, shieldWeeklyDigest } from './src/shield/researcher.js';
-import { withSecurityHeaders, screenRequest, auditRequest } from './src/shield/guardian.js';
 
 const MAX_USER_MESSAGES = 6;
 
@@ -500,21 +499,11 @@ async function routeRequest(request, env, ctx) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    // حارس الموقع: رصد محاولات الهجوم في الرابط والـUA قبل أي معالجة (الرصد إجباري، والحجب للحالات القاطعة)
-    const screen = screenRequest(request, '');
-    if (screen.blocked) {
-      ctx.waitUntil(auditRequest(request, env, { blocked: true, findings: screen.findings.map((f) => f.key) }));
-      return withSecurityHeaders(jsonResponse({ error: 'forbidden', code: 'blocked' }, 403), url.pathname);
-    }
-    let res;
     if (url.pathname.startsWith('/api/')) {
       const preflight = request.method === 'OPTIONS' && APP_ORIGINS.includes(request.headers.get('Origin') || '');
-      if (preflight || request.headers.has('X-App-Key')) res = await appGate(request, env, () => routeRequest(request, env, ctx));
-      else res = await routeRequest(request, env, ctx);
-    } else {
-      res = await routeRequest(request, env, ctx);
+      if (preflight || request.headers.has('X-App-Key')) return appGate(request, env, () => routeRequest(request, env, ctx));
     }
-    return withSecurityHeaders(res, url.pathname);
+    return routeRequest(request, env, ctx);
   },
   async scheduled(event, env, ctx) {
     // cron واحد يومي (0 2:00 UTC) — الحساب عليه مشاريع تانية والحد لكل الحساب، فمفيش cron زيادة:
