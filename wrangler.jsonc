@@ -5,7 +5,7 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/", "/index.html", "/shield", "/shield/", "/googlee174a4bc68f7692d.html"]
+    "run_worker_first": ["/api/*", "/", "/index.html", "/googlee174a4bc68f7692d.html"]
   },
   "kv_namespaces": [
     {
@@ -17,9 +17,6 @@
     "bindings": [{ "name": "QUOTA", "class_name": "QuotaDO" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["QuotaDO"] }],
-  // ملاحظة: مفتاح triggers مش موجود عن قصد — الجدولة المنشورة على الـWorker بتفضل محفوظة
-  // (wrangler مش بيلمسها من غير crons)، وده مقصود: حد cron-المحفزات 5 لكل الحساب على الخطة
-  // المجانية والمشاريع التانية بتاخد منه. الباحث بيشتغل من صفحة الشيلد (trigger أوتوماتيكي
-  // أول ما التقرير يعدي 24 ساعة) + من الكرون الأسبوعي المحفوظ.
+  "triggers": { "crons": ["0 3 * * 1"] },
   "previews": {}
 }
