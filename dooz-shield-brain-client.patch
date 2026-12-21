@@ -1,0 +1,345 @@
+From e6a9f21faa3029924c65f69a1111a571b936ca54 Mon Sep 17 00:00:00 2001
+From: Arena Agent <agent@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 02:19:04 +0000
+Subject: [PATCH] Add Dooz Shield brain client (site-side scanning + threat
+ intel)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Connects the app to the Dooz Shield brain page on the site:
+- ShieldBrainClient: scanLink/scanFile (base64) + fetchThreats/fetchStatus
+  against /api/shield/* with optional X-App-Key (key kept in memory only)
+- BrainScanResult/BrainThreat models mapped to the app Verdict/Severity enums
+- Pure parse functions (companion) + JVM tests covering parsing and mapping
+
+Co-Authored-By: Arena Agent (اسم النموذج غير متavail)
+
+Signed-off-by: Arena Agent <agent@users.noreply.github.com>
+---
+ .../dooz/shield/security/ShieldBrainClient.kt | 223 ++++++++++++++++++
+ .../shield/security/ShieldBrainClientTest.kt  |  82 +++++++
+ 2 files changed, 305 insertions(+)
+ create mode 100644 app/src/main/java/com/dooz/shield/security/ShieldBrainClient.kt
+ create mode 100644 app/src/test/java/com/dooz/shield/security/ShieldBrainClientTest.kt
+
+diff --git a/app/src/main/java/com/dooz/shield/security/ShieldBrainClient.kt b/app/src/main/java/com/dooz/shield/security/ShieldBrainClient.kt
+new file mode 100644
+index 0000000..c05d515
+--- /dev/null
++++ b/app/src/main/java/com/dooz/shield/security/ShieldBrainClient.kt
+@@ -0,0 +1,223 @@
++package com.dooz.shield.security
++
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.withContext
++import org.json.JSONArray
++import org.json.JSONObject
++import java.io.ByteArrayOutputStream
++import java.io.InputStream
++import java.net.HttpURLConnection
++import java.net.URL
++import java.nio.charset.StandardCharsets
++import java.util.Base64
++import javax.inject.Inject
++import javax.inject.Singleton
++
++/**
++ * عميل مخ Dooz Shield على الموقع (الصفحة التانية في doozfixphone).
++ * الأبلكيشن بيفحص على السيرفر الخارجي عن طريق المخ: روابط + ملفات/APK،
++ * وبيجيب التهديدات الحديثة وقواعد الكشف اللي الباحث بيحدّثها يوميًا.
++ *
++ * القواعد: المفتاح (لو موجود) في هيدر X-App-Key في الذاكرة بس — ما بيتكتبش في لوج ولا ملف.
++ */
++data class BrainAttackType(val id: String, val ar: String, val en: String)
++
++data class BrainEvidence(val key: String, val weight: Int, val detail: String, val ar: String, val en: String)
++
++data class BrainRecommendation(val ar: String, val en: String)
++
++data class BrainScanResult(
++    val subject: String,
++    val kind: String,
++    val verdict: String,       // clean | suspicious | dangerous
++    val score: Int,
++    val attackTypes: List<BrainAttackType>,
++    val evidence: List<BrainEvidence>,
++    val recommendations: List<BrainRecommendation>,
++    val sha256: String?,
++    val agentThreatAr: String,
++    val agentThreatEn: String,
++    val raw: JSONObject,
++)
++
++data class BrainThreat(
++    val title: String,
++    val type: String,
++    val severity: String,
++    val what: String,
++    val defense: String,
++    val source: String,
++)
++
++data class BrainStatus(
++    val guardian: Boolean,
++    val lastResearchAt: Long?,
++    val rulesCount: Int,
++    val threatsCount: Int,
++)
++
++interface ShieldBrainClient {
++    suspend fun scanLink(url: String, probe: Boolean, appKey: String?): BrainScanResult
++    suspend fun scanFile(bytes: ByteArray, fileName: String, appKey: String?): BrainScanResult
++    suspend fun fetchThreats(appKey: String?): List<BrainThreat>
++    suspend fun fetchStatus(appKey: String?): BrainStatus
++}
++
++class BrainClientException(val code: String, detail: String = code, val statusCode: Int? = null) : Exception(detail)
++
++@Singleton
++class DoozShieldBrainClient @Inject constructor() : ShieldBrainClient {
++
++    private var baseUrl: String = DEFAULT_BASE_URL
++
++    internal constructor(baseUrl: String) : this() {
++        this.baseUrl = baseUrl.trimEnd('/')
++    }
++
++    override suspend fun scanLink(url: String, probe: Boolean, appKey: String?): BrainScanResult =
++        post("/api/shield/scan-url", JSONObject().put("url", url).put("probe", probe), appKey)
++
++    override suspend fun scanFile(bytes: ByteArray, fileName: String, appKey: String?): BrainScanResult {
++        val content = Base64.getEncoder().encodeToString(bytes)
++        return post("/api/shield/scan-file", JSONObject().put("name", fileName).put("content", content), appKey)
++    }
++
++    override suspend fun fetchThreats(appKey: String?): List<BrainThreat> {
++        val json = get("/api/shield/threats", appKey)
++        val items = json.optJSONArray("items") ?: JSONArray()
++        return (0 until items.length()).mapNotNull { parseThreat(items.optJSONObject(it)) }
++    }
++
++    override suspend fun fetchStatus(appKey: String?): BrainStatus {
++        val json = get("/api/shield/status", appKey)
++        return BrainStatus(
++            guardian = json.optBoolean("guardian", false),
++            lastResearchAt = if (json.isNull("lastResearchAt")) null else json.optLong("lastResearchAt"),
++            rulesCount = json.optInt("rulesCount", 0),
++            threatsCount = json.optInt("threatsCount", 0),
++        )
++    }
++
++    private suspend fun post(path: String, body: JSONObject, appKey: String?): BrainScanResult =
++        withContext(Dispatchers.IO) {
++            val json = call(path, "POST", body.toString(), appKey)
++            parseScanResult(json) ?: throw BrainClientException("bad_response", "scan response is invalid")
++        }
++
++    private suspend fun get(path: String, appKey: String?): JSONObject = withContext(Dispatchers.IO) {
++        call(path, "GET", null, appKey)
++    }
++
++    private fun call(path: String, method: String, body: String?, appKey: String?): JSONObject {
++        val connection = URL("$baseUrl$path").openConnection() as HttpURLConnection
++        try {
++            connection.requestMethod = method
++            connection.connectTimeout = 15000
++            connection.readTimeout = 60000
++            connection.setRequestProperty("Accept", "application/json")
++            connection.setRequestProperty("User-Agent", "DoozShieldApp/1.0")
++            if (!appKey.isNullOrBlank()) connection.setRequestProperty("X-App-Key", appKey)
++            if (body != null) {
++                connection.doOutput = true
++                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
++                connection.outputStream.use { it.write(body.toByteArray(StandardCharsets.UTF_8)) }
++            }
++            val status = connection.responseCode
++            val text = readAll(if (status in 200..299) connection.inputStream else connection.errorStream)
++            if (status == 429) throw BrainClientException("rate", "brain rate limit reached", status)
++            if (status == 403) throw BrainClientException("forbidden", "brain rejected the request", status)
++            if (status !in 200..299) throw BrainClientException("http_$status", "brain http error", status)
++            return JSONObject(text)
++        } finally {
++            connection.disconnect()
++        }
++    }
++
++    private fun readAll(stream: InputStream?): String {
++        if (stream == null) return ""
++        val out = ByteArrayOutputStream()
++        val buf = ByteArray(8192)
++        stream.use {
++            while (true) {
++                val n = it.read(buf)
++                if (n < 0) break
++                out.write(buf, 0, n)
++            }
++        }
++        return out.toString(StandardCharsets.UTF_8.name())
++    }
++
++    companion object {
++        const val DEFAULT_BASE_URL = "https://doozfixphone.fahdooz.workers.dev"
++
++        /** تحليل رد المخ — دالة خالصة للاختبار */
++        fun parseScanResult(json: JSONObject?): BrainScanResult? {
++            if (json == null) return null
++            val verdict = json.optString("verdict", "")
++            if (verdict !in setOf("clean", "suspicious", "dangerous")) return null
++            val attacks = json.optJSONArray("attack_types") ?: JSONArray()
++            val evidence = json.optJSONArray("evidence") ?: JSONArray()
++            val recs = json.optJSONArray("recommendations") ?: JSONArray()
++            val agent = json.optJSONObject("agent_text")
++            return BrainScanResult(
++                subject = json.optString("subject", ""),
++                kind = json.optString("kind", "url"),
++                verdict = verdict,
++                score = json.optInt("score", 0),
++                attackTypes = (0 until attacks.length()).mapNotNull { i ->
++                    attacks.optJSONObject(i)?.let { BrainAttackType(it.optString("id"), it.optString("ar"), it.optString("en")) }
++                },
++                evidence = (0 until evidence.length()).mapNotNull { i ->
++                    evidence.optJSONObject(i)?.let {
++                        BrainEvidence(it.optString("key"), it.optInt("weight"), it.optString("detail"), it.optString("ar"), it.optString("en"))
++                    }
++                },
++                recommendations = (0 until recs.length()).mapNotNull { i ->
++                    recs.optJSONObject(i)?.let { BrainRecommendation(it.optString("ar"), it.optString("en")) }
++                },
++                sha256 = json.optJSONObject("meta")?.optString("sha256")?.takeIf { it.isNotBlank() },
++                agentThreatAr = agent?.optString("threat_ar") ?: "",
++                agentThreatEn = agent?.optString("threat_en") ?: "",
++                raw = json,
++            )
++        }
++
++        fun parseThreat(json: JSONObject?): BrainThreat? {
++            if (json == null) return null
++            val title = json.optString("title", "")
++            if (title.isBlank()) return null
++            return BrainThreat(
++                title = title,
++                type = json.optString("type", "other"),
++                severity = json.optString("severity", "medium"),
++                what = json.optString("what", ""),
++                defense = json.optString("defense", ""),
++                source = json.optString("source", ""),
++            )
++        }
++    }
++}
++
++/** تحويل حكم المخ لـ Verdict/Severity بتوع الأبلكيشن */
++fun BrainScanResult.toAppVerdict(): com.dooz.shield.common.Verdict = when (verdict) {
++    "clean" -> com.dooz.shield.common.Verdict.CLEAN
++    "suspicious" -> com.dooz.shield.common.Verdict.SUSPICIOUS
++    "dangerous" -> com.dooz.shield.common.Verdict.MALICIOUS
++    else -> com.dooz.shield.common.Verdict.ERROR
++}
++
++fun BrainScanResult.toAppSeverity(): com.dooz.shield.common.Severity = when {
++    score >= 60 -> com.dooz.shield.common.Severity.CRITICAL
++    score >= 40 -> com.dooz.shield.common.Severity.HIGH
++    score >= 25 -> com.dooz.shield.common.Severity.MEDIUM
++    score >= 10 -> com.dooz.shield.common.Severity.LOW
++    else -> com.dooz.shield.common.Severity.INFO
++}
++
++fun BrainThreat.toAppSeverity(): com.dooz.shield.common.Severity = when (severity) {
++    "critical" -> com.dooz.shield.common.Severity.CRITICAL
++    "high" -> com.dooz.shield.common.Severity.HIGH
++    "medium" -> com.dooz.shield.common.Severity.MEDIUM
++    "low" -> com.dooz.shield.common.Severity.LOW
++    else -> com.dooz.shield.common.Severity.INFO
++}
+diff --git a/app/src/test/java/com/dooz/shield/security/ShieldBrainClientTest.kt b/app/src/test/java/com/dooz/shield/security/ShieldBrainClientTest.kt
+new file mode 100644
+index 0000000..3447fed
+--- /dev/null
++++ b/app/src/test/java/com/dooz/shield/security/ShieldBrainClientTest.kt
+@@ -0,0 +1,82 @@
++package com.dooz.shield.security
++
++import com.dooz.shield.common.Severity
++import com.dooz.shield.common.Verdict
++import org.json.JSONObject
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++/** اختبارات تحليل ردود المخ (دالة خالصة — بدون شبكة) */
++class ShieldBrainClientTest {
++
++    private val scanJson = JSONObject(
++        """
++        {
++          "subject": "https://accounts-google.com/login",
++          "kind": "url",
++          "verdict": "dangerous",
++          "score": 68,
++          "attack_types": [{"id": "phishing", "ar": "تصيّد", "en": "Phishing"}],
++          "findings": [{"key": "brand-impersonation", "weight": 30}],
++          "evidence": [{"key": "brand-impersonation", "weight": 30, "detail": "host", "ar": "انتحال", "en": "impersonation"}],
++          "recommendations": [{"ar": "ما تدخلش بيانات", "en": "Do not enter data"}],
++          "meta": {"sha256": "abc123"},
++          "agent_text": {"threat_ar": "تصيّد احترافي", "threat_en": "Professional phishing", "detail_ar": "", "detail_en": "", "agent": true}
++        }
++        """.trimIndent()
++    )
++
++    @Test
++    fun parseScanResult_mapsFullPayload() {
++        val r = DoozShieldBrainClient.parseScanResult(scanJson)!!
++        assertEquals("dangerous", r.verdict)
++        assertEquals(68, r.score)
++        assertEquals(1, r.attackTypes.size)
++        assertEquals("phishing", r.attackTypes[0].id)
++        assertEquals(1, r.evidence.size)
++        assertEquals("brand-impersonation", r.evidence[0].key)
++        assertEquals("abc123", r.sha256)
++        assertEquals("تصيّد احترافي", r.agentThreatAr)
++        assertEquals("Professional phishing", r.agentThreatEn)
++    }
++
++    @Test
++    fun parseScanResult_rejectsUnknownVerdict() {
++        assertNull(DoozShieldBrainClient.parseScanResult(JSONObject("""{"verdict":"maybe"}""")))
++        assertNull(DoozShieldBrainClient.parseScanResult(null))
++    }
++
++    @Test
++    fun verdictMapping_matchesBrainContract() {
++        val r = DoozShieldBrainClient.parseScanResult(scanJson)!!
++        assertEquals(Verdict.MALICIOUS, r.toAppVerdict())
++        assertEquals(Severity.CRITICAL, r.toAppSeverity())
++
++        val clean = DoozShieldBrainClient.parseScanResult(JSONObject("""{"verdict":"clean","score":0}"""))!!
++        assertEquals(Verdict.CLEAN, clean.toAppVerdict())
++        assertEquals(Severity.INFO, clean.toAppSeverity())
++
++        val sus = DoozShieldBrainClient.parseScanResult(JSONObject("""{"verdict":"suspicious","score":30}"""))!!
++        assertEquals(Verdict.SUSPICIOUS, sus.toAppVerdict())
++        assertEquals(Severity.MEDIUM, sus.toAppSeverity())
++    }
++
++    @Test
++    fun parseThreat_mapsFieldsAndSeverity() {
++        val t = DoozShieldBrainClient.parseThreat(
++            JSONObject("""{"title":"CVE-2026-1","type":"vulnerability","severity":"high","what":"w","defense":"d","source":"CISA"}""")
++        )!!
++        assertEquals("CVE-2026-1", t.title)
++        assertEquals(Severity.HIGH, t.toAppSeverity())
++        assertNull(DoozShieldBrainClient.parseThreat(JSONObject("""{"title":""}""")))
++    }
++
++    @Test
++    fun parseScanResult_keepsRecommendationsBilingual() {
++        val r = DoozShieldBrainClient.parseScanResult(scanJson)!!
++        assertTrue(r.recommendations.isNotEmpty())
++        assertTrue(r.recommendations.all { it.ar.isNotBlank() && it.en.isNotBlank() })
++    }
++}
+-- 
+2.39.5
+

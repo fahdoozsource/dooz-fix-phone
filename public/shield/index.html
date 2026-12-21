@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dooz Shield — الحماية والكشف</title>
+  <meta name="description" content="Dooz Shield — فحص الروابط والملفات والحماية من الفيروسات والهجمات.">
+  <link rel="icon" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/shield/shield.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/">
+      <img src="/logo.png" alt="Dooz" width="40" height="40">
+      <span>Dooz <b>Shield</b></span>
+    </a>
+    <nav class="top-nav">
+      <a href="/" id="link-home">الموقع الرئيسي</a>
+      <button id="lang-toggle" class="ghost" type="button">EN</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1 id="hero-title"></h1>
+      <p id="hero-sub"></p>
+      <div class="badges">
+        <span class="badge" id="badge-research"></span>
+        <span class="badge" id="badge-guardian"></span>
+        <span class="badge" id="badge-rules"></span>
+      </div>
+    </section>
+
+    <section class="card scan-card">
+      <h2 id="scan-title"></h2>
+      <div class="tabs">
+        <button class="tab active" data-tab="url" id="tab-url" type="button"></button>
+        <button class="tab" data-tab="file" id="tab-file" type="button"></button>
+      </div>
+
+      <div id="pane-url" class="pane">
+        <label class="field-label" for="url-input" id="url-label"></label>
+        <div class="row">
+          <input id="url-input" type="url" inputmode="url" placeholder="https://">
+          <label class="check"><input type="checkbox" id="probe-check"> <span id="probe-label"></span></label>
+          <button id="scan-url-btn" class="primary" type="button"></button>
+        </div>
+      </div>
+
+      <div id="pane-file" class="pane hidden">
+        <label class="field-label" for="file-input" id="file-label"></label>
+        <div class="row">
+          <input id="file-input" type="file">
+          <button id="scan-file-btn" class="primary" type="button"></button>
+        </div>
+        <p class="hint" id="file-hint"></p>
+      </div>
+
+      <div id="busy" class="busy hidden"></div>
+      <div id="error" class="error hidden"></div>
+    </section>
+
+    <section id="result-card" class="card result hidden">
+      <h2 id="result-title"></h2>
+      <div class="verdict-line">
+        <span id="verdict-badge" class="verdict"></span>
+        <span id="verdict-summary"></span>
+      </div>
+      <div id="attack-types" class="chips"></div>
+      <h3 id="evidence-title"></h3>
+      <ul id="evidence-list" class="evidence"></ul>
+      <h3 id="rec-title"></h3>
+      <ul id="rec-list" class="recs"></ul>
+      <div id="meta-box" class="meta"></div>
+    </section>
+
+    <section class="card">
+      <h2 id="threats-title"></h2>
+      <p class="hint" id="threats-sub"></p>
+      <div id="threats-list" class="threats"></div>
+    </section>
+
+    <section class="card">
+      <h2 id="status-title"></h2>
+      <div id="status-box" class="status"></div>
+    </section>
+  </main>
+
+  <footer>
+    <p id="footer-note"></p>
+    <a href="/" id="link-home2"></a>
+  </footer>
+
+  <script src="/shield/shield.js"></script>
+</body>
+</html>
