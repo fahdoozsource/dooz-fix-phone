@@ -9,7 +9,11 @@ const siteSrc = fs.readFileSync(new URL('../public/phones.js', import.meta.url),
 const site = JSON.parse(
   vm.runInNewContext(siteSrc + '\n;JSON.stringify({PHONES, FAULT_CATEGORIES, POPUP_PHONES, POPUP_FAULT})', {}),
 );
-const appCatalog = fs.readFileSync(new URL('../app-fix-phone/src/lib/deviceCatalog.ts', import.meta.url), 'utf8');
+const appCatalogPath = new URL('../app-fix-phone/src/lib/deviceCatalog.ts', import.meta.url);
+// الـclone بتاع الأبلكيشن اعتمادية شغل محلي بس (مش في git) — الاختبارات تتخطى بدل ما تقع من غيره
+const appPresent = fs.existsSync(appCatalogPath);
+const appCatalog = appPresent ? fs.readFileSync(appCatalogPath, 'utf8') : '';
+const ptest = (name, fn) => test(name, { skip: appPresent ? false : 'app-fix-phone checkout not present (local dev dependency)' }, fn);
 // التصميم الجديد للتطبيق نقل ترجمات العيوب إلى strings.ts (FAULT_TEXT)؛ القديم كان في i18n.ts (FAULT_I18N)
 const appI18nPath = new URL('../app-fix-phone/src/lib/i18n.ts', import.meta.url);
 const appStringsPath = new URL('../app-fix-phone/src/lib/strings.ts', import.meta.url);
@@ -38,14 +42,14 @@ function parseAppCatalog() {
 
 const app = parseAppCatalog();
 
-test('parity: brand order and content match the site (PHONES keys, Other last)', () => {
+ptest('parity: brand order and content match the site (PHONES keys, Other last)', () => {
   const siteBrands = Object.keys(site.PHONES);
   const appBrands = app.brands.map((b) => b.brand);
   assert.deepEqual(appBrands.slice(0, siteBrands.length), siteBrands, 'brand order must match Object.keys(PHONES)');
   assert.equal(appBrands[appBrands.length - 1], 'Other', 'Other/مش لاقي جهازك must stay last');
 });
 
-test('parity: models per brand are identical (same list, same order)', () => {
+ptest('parity: models per brand are identical (same list, same order)', () => {
   for (const [brand, models] of Object.entries(site.PHONES)) {
     const entry = app.brands.find((b) => b.brand === brand);
     assert.ok(entry, `app catalog must include brand ${brand}`);
@@ -53,7 +57,7 @@ test('parity: models per brand are identical (same list, same order)', () => {
   }
 });
 
-test('parity: fault categories order and content match the site', () => {
+ptest('parity: fault categories order and content match the site', () => {
   const siteCats = Object.keys(site.FAULT_CATEGORIES);
   assert.deepEqual(app.cats.map((c) => c.category), siteCats, 'fault category order must match');
   for (const cat of siteCats) {
@@ -62,7 +66,7 @@ test('parity: fault categories order and content match the site', () => {
   }
 });
 
-test('parity: pop-up camera fault data matches the site', () => {
+ptest('parity: pop-up camera fault data matches the site', () => {
   assert.ok(appCatalog.includes(site.POPUP_FAULT), 'POPUP_FAULT must exist in the app catalog');
   for (const [brand, models] of Object.entries(site.POPUP_PHONES)) {
     const m = appCatalog.match(new RegExp("'" + brand.replace(/[/\\]/g, '\\$&') + "': \\[([\\s\\S]*?)\\]"));
@@ -72,7 +76,7 @@ test('parity: pop-up camera fault data matches the site', () => {
   }
 });
 
-test('parity: app AR presets come from the site verbatim; EN labels follow the site translation map', () => {
+ptest('parity: app AR presets come from the site verbatim; EN labels follow the site translation map', () => {
   const arBlock = useI18n
     ? appI18n.slice(appI18n.indexOf('  ar: {'), appI18n.indexOf('  en: {'))
     : appI18n;
@@ -107,7 +111,7 @@ test('parity: app AR presets come from the site verbatim; EN labels follow the s
   }
 });
 
-test('parity: app display helper never repeats the brand (Honor 8A not Honor Honor 8A)', () => {
+ptest('parity: app display helper never repeats the brand (Honor 8A not Honor Honor 8A)', () => {
   assert.ok(appCatalog.includes('export function deviceDisplay'), 'deviceDisplay must exist');
   assert.ok(/words\.some\(\(w\) => ml\.includes\(w\)\)/.test(appCatalog), 'deviceDisplay must dedupe brand words');
 });

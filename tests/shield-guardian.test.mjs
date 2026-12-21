@@ -119,15 +119,17 @@ test('page: shield UI files exist with complete AR/EN strings', () => {
   assert.deepEqual(keysOf(arBlock), keysOf(enBlock), 'AR and EN keys must match exactly');
 });
 
-test('page: worker routes wired (shield page + api + daily cron + weekly preserved)', () => {
+test('page: worker routes wired (shield page + api + researcher trigger)', () => {
   const worker = fs.readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
+  const routes = fs.readFileSync(new URL('../src/shield/routes.js', import.meta.url), 'utf8');
   const wrangler = fs.readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
   assert.ok(worker.includes("'/api/shield/'"), 'shield API route wired');
   assert.ok(worker.includes("'/shield'"), 'shield page route wired');
-  assert.ok(worker.includes('shieldDailyResearch'), 'daily researcher wired');
+  assert.ok(worker.includes('shieldDailyResearch'), 'researcher wired in scheduled');
   assert.ok(worker.includes('getUTCDay() === 1'), 'weekly chain gated to Mondays (cadence preserved)');
   assert.ok(worker.includes('weeklyUpdate'), 'weekly update chain preserved');
-  // cron واحد بس: الحد لكل الحساب (5 على الخطة المجانية) والمشاريع التانية بتاخد منه
-  const crons = JSON.parse(wrangler.replace(/\/\/.*$/gm, '')).triggers.crons;
-  assert.deepEqual(crons, ['0 2 * * *'], 'exactly one daily cron trigger');
+  assert.ok(routes.includes('shield:research_lock'), 'opportunistic researcher trigger from the page');
+  // مفيش crons في الكونفيج عن قصد: حد cron-المحفزات 5 لكل الحساب على الخطة المجانية
+  // والمشاريع التانية بتاخد منه — الجدولة المنشورة على الـWorker بتفضل محفوظة بلا تغيير
+  assert.ok(!/"crons"/.test(wrangler), 'no crons in config (account limit: 5 triggers total)');
 });

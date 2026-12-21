@@ -6,6 +6,7 @@ import { scanUrl } from './urlScanner.js';
 import { scanFile } from './fileScanner.js';
 import { analyzeWithAgent } from '../agents/shield-analyst.js';
 import { saveReport, getReport, listReports, getThreats, getStatus, getRules, getAudit } from './store.js';
+import { shieldDailyResearch } from './researcher.js';
 import { auditRequest, screenRequest } from './guardian.js';
 
 function decodeBase64(b64) {
@@ -31,7 +32,19 @@ export async function handleShield(request, env, ctx, url) {
     return jsonResponse({ items: await getThreats(env) });
   }
   if (path === '/api/shield/status' && request.method === 'GET') {
-    return jsonResponse(await getStatus(env));
+    const st = await getStatus(env);
+    // الباحث: أول ما التقرير يعدي 24 ساعة، أي زيارة لصفحة الشيلد تشغّل دورة بحث جديدة
+    // (بإذن أوتوماتيكي وبقفل قصير يمنع التكرار) — عشان نفضل محدّثين من غير cron زيادة
+    // على حد الحساب (5 محفزات لكل الحساب على الخطة المجانية).
+    if (!st.lastResearchAt || Date.now() - st.lastResearchAt > 24 * 60 * 60 * 1000) {
+      ctx.waitUntil((async () => {
+        const lock = await env.FEEDBACK.get('shield:research_lock');
+        if (lock && Date.now() - Number(lock) < 30 * 60 * 1000) return;
+        await env.FEEDBACK.put('shield:research_lock', String(Date.now()), { expirationTtl: 3600 });
+        await shieldDailyResearch(env);
+      })().catch(() => {}));
+    }
+    return jsonResponse(st);
   }
   if (path === '/api/shield/reports' && request.method === 'GET') {
     return jsonResponse({ items: await listReports(env) });
