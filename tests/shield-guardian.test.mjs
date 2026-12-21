@@ -119,7 +119,7 @@ test('page: shield UI files exist with complete AR/EN strings', () => {
   assert.deepEqual(keysOf(arBlock), keysOf(enBlock), 'AR and EN keys must match exactly');
 });
 
-test('page: worker routes wired (shield page + api + researcher trigger)', { skip: 'temporarily unwired for build-failure bisect' }, () => {
+test('page: worker routes wired (shield page + api + researcher trigger)', () => {
   const worker = fs.readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
   const routes = fs.readFileSync(new URL('../src/shield/routes.js', import.meta.url), 'utf8');
   const wrangler = fs.readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
@@ -129,7 +129,9 @@ test('page: worker routes wired (shield page + api + researcher trigger)', { ski
   assert.ok(worker.includes('getUTCDay() === 1'), 'weekly chain gated to Mondays (cadence preserved)');
   assert.ok(worker.includes('weeklyUpdate'), 'weekly update chain preserved');
   assert.ok(routes.includes('shield:research_lock'), 'opportunistic researcher trigger from the page');
-  // مفيش crons في الكونفيج عن قصد: حد cron-المحفزات 5 لكل الحساب على الخطة المجانية
-  // والمشاريع التانية بتاخد منه — الجدولة المنشورة على الـWorker بتفضل محفوظة بلا تغيير
-  assert.ok(!/"crons"/.test(wrangler), 'no crons in config (account limit: 5 triggers total)');
+  // الحد الأقصى لمحفزات cron = 5 لكل الحساب على الخطة المجانية والمشاريع التانية بتاخد منه
+  const cfg = JSON.parse(wrangler.replace(/\/\/.*$/gm, ''));
+  assert.ok((cfg.triggers?.crons || []).length <= 1, 'at most one cron trigger (account limit: 5 total)');
+  // run_worker_first ما يتزودش عليه: إدخالات زيادة بتوقع بناء Workers Builds (اتأكدنا بالتجربة)
+  assert.ok(cfg.assets.run_worker_first.length === 4, 'run_worker_first stays exactly as the last green build');
 });
