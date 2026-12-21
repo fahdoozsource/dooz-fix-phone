@@ -1,6 +1,9 @@
 // اختبارات فحص الملفات/APK: بناء ZIP/APK اصطناعي داخل الاختبار (بصمة + صلاحيات + سلاسل DEX)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { webcrypto } from 'node:crypto';
+// توافق Node قديم في بيئات البناء (globalThis.crypto ناقص قبل 19)
+if (!globalThis.crypto?.subtle) globalThis.crypto = webcrypto;
 import { scanFile, parseZip, extractPermissionStrings, dexStrings, sha256Hex } from '../src/shield/fileScanner.js';
 
 // بناء ZIP مينيمال (stored) — الكود ما بيتحققش من CRC فعلًا

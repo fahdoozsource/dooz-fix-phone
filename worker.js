@@ -517,17 +517,18 @@ export default {
     return withSecurityHeaders(res, url.pathname);
   },
   async scheduled(event, env, ctx) {
-    // الحارس والباحث (دورة يومية) — منفصل تمامًا عن سلسلة التحديث الأسبوعي عشان ما نغيّرش سلوكها
-    if (event.cron && event.cron !== '0 3 * * 1') {
-      ctx.waitUntil(shieldDailyResearch(env).catch((e) => console.log('[shield-daily]', e && e.message)));
-      return;
+    // cron واحد يومي (0 2:00 UTC) — الحساب عليه مشاريع تانية والحد لكل الحساب، فمفيش cron زيادة:
+    // - كل يوم: باحث الشيلد + التدقيق الذادي (دورة الحماية والتحديث)
+    // - الاثنين بس: سلسلة التحديث الأسبوعي كما هي بالظبط (نفس الإيقاع الأسبوعي — اتنقلت من 3 لـ2 صباحًا)
+    ctx.waitUntil(shieldDailyResearch(env).catch((e) => console.log('[shield-daily]', e && e.message)));
+    if (new Date().getUTCDay() === 1) {
+      ctx.waitUntil(runAgent('weeklyAnalyst', weeklyDigest, makeCtx({ env })));
+      // الباحث بيشتغل بعد التحديث الأسبوعي (مش معاه) عشان ما نضغطش على حصة Gemini
+      ctx.waitUntil(weeklyUpdate(env)
+        .catch((e) => console.log('[weekly]', e && e.message))
+        .then(() => runAgent('phoneResearcher', researchPopular, makeCtx({ env }))));
+      // ملخص الحماية الأسبوعي (تقرير الحارس والباحث)
+      ctx.waitUntil(shieldWeeklyDigest(env).catch((e) => console.log('[shield-weekly]', e && e.message)));
     }
-    ctx.waitUntil(runAgent('weeklyAnalyst', weeklyDigest, makeCtx({ env })));
-    // الباحث بيشتغل بعد التحديث الأسبوعي (مش معاه) عشان ما نضغطش على حصة Gemini
-    ctx.waitUntil(weeklyUpdate(env)
-      .catch((e) => console.log('[weekly]', e && e.message))
-      .then(() => runAgent('phoneResearcher', researchPopular, makeCtx({ env }))));
-    // ملخص الحماية الأسبوعي (تقرير الحارس والباحث)
-    ctx.waitUntil(shieldWeeklyDigest(env).catch((e) => console.log('[shield-weekly]', e && e.message)));
   }
 };

@@ -17,6 +17,6 @@
     "bindings": [{ "name": "QUOTA", "class_name": "QuotaDO" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["QuotaDO"] }],
-  "triggers": { "crons": ["0 3 * * 1", "0 2 * * *"] },
+  "triggers": { "crons": ["0 2 * * *"] },
   "previews": {}
 }

@@ -15,20 +15,22 @@ function parseJsonSafe(text) {
 }
 
 // ── محللات المصادر (دالة خالصة لكل مصدر — قابلة للاختبار ببيانات جاهزة) ──
+// ملاحظة مهمة: مصادر التغذيات الكبيرة (CISA/URLhaus) بتتقرا نص وتتمسح بـregex خطي —
+// من غير JSON.parse للملف كامل، لأن حد CPU على الخطة المجانية (10ms لكل تشغيل cron) بيتنفذ.
 
 // CISA KEV: الثغرات المستغلّة فعليًا في الهجمات (الأهم دائمًا)
-export function parseKev(json, sinceMs) {
+export function parseKevText(text, sinceMs) {
   const out = [];
-  const vulns = (json && json.vulnerabilities) || [];
-  for (const v of vulns) {
-    const added = Date.parse(v.dateAdded || '') || 0;
+  const re = /\{[^{}]*?"cveID"\s*:\s*"(CVE-[^"]+)"[^{}]*?"vendorProject"\s*:\s*"([^"]*)"[^{}]*?"product"\s*:\s*"([^"]*)"[^{}]*?"dateAdded"\s*:\s*"([\d-]+)"[^{}]*?"shortDescription"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
+  for (const m of String(text || '').matchAll(re)) {
+    const added = Date.parse(m[4]) || 0;
     if (sinceMs && added < sinceMs) continue;
     out.push({
-      title: (v.cveID || 'CVE') + ': ' + String(v.vendorProject || '') + ' ' + String(v.product || ''),
+      title: m[1] + ': ' + m[2] + ' ' + m[3],
       type: 'vulnerability',
       severity: 'critical',
-      what: String(v.shortDescription || '').slice(0, 500),
-      defense: 'حدّث ' + String(v.vendorProject || '') + ' ' + String(v.product || '') + ' فورًا — الثغرة دي مستغلّة فعليًا في هجمات حقيقية.',
+      what: m[5].slice(0, 500),
+      defense: 'حدّث ' + m[2] + ' ' + m[3] + ' فورًا — الثغرة دي مستغلّة فعليًا في هجمات حقيقية.',
       source: 'CISA KEV'
     });
     if (out.length >= 25) break;
@@ -37,14 +39,16 @@ export function parseKev(json, sinceMs) {
 }
 
 // URLhaus: روابط فيها برمجيات خبيثة حديثة → أنماط الدومينات + الكلمات
-export function parseUrlhaus(json) {
+export function parseUrlhausText(text) {
   const threats = [];
   const rules = [];
-  const urls = (json && json.urls) || [];
   const tldCount = {};
-  for (const u of urls.slice(0, 400)) {
-    const url = String(u.url || u || '');
-    const threat = String(u.threat || '').trim();
+  const re = /\{[^{}]*?"url"\s*:\s*"((?:[^"\\]|\\.)+)"[^{}]*?"threat"\s*:\s*"([^"]*)"/g;
+  let n = 0;
+  for (const m of String(text || '').matchAll(re)) {
+    if (n++ >= 400) break;
+    const url = m[1].replace(/\\\//g, '/');
+    const threat = m[2].trim();
     const host = (() => { try { return new URL(url).hostname.toLowerCase(); } catch (_) { return ''; } })();
     if (!host) continue;
     const tld = host.split('.').pop();
@@ -52,12 +56,13 @@ export function parseUrlhaus(json) {
     if (threat) {
       threats.push({ title: 'Malware URL (' + threat + ')', type: 'malware', severity: 'high', what: 'رابط نُشر حديثًا لتوزيع برمجيات خبيثة (' + threat + ').', defense: 'احجب الروابط المشابهة وانتبه للرسائل اللي بتوصلك بالروابط دي.', source: 'URLhaus' });
     }
+    if (threats.length >= 20) break;
   }
   // أكتر الامتدادات تكرارًا في توزيع البرمجيات الخبيثة
-  for (const [tld, n] of Object.entries(tldCount).sort((a, b) => b[1] - a[1]).slice(0, 6)) {
-    if (n >= 8) rules.push({ kind: 'tld', value: tld, note: 'URLhaus malware distribution', severity: 'high', source: 'URLhaus' });
+  for (const [tld, n2] of Object.entries(tldCount).sort((a, b) => b[1] - a[1]).slice(0, 6)) {
+    if (n2 >= 8) rules.push({ kind: 'tld', value: tld, note: 'URLhaus malware distribution', severity: 'high', source: 'URLhaus' });
   }
-  return { threats: threats.slice(0, 20), rules };
+  return { threats, rules };
 }
 
 // OpenPhish: روابط تصيّد جديدة → كلمات مفتاحية + دومينات
@@ -157,18 +162,19 @@ export async function shieldDailyResearch(env) {
     }
   };
 
-  // المصادر المباشرة
-  const kev = await grab('cisa_kev', async () => {
+  // المصادر المباشرة (قراءة نصية محدودة — رخيصة على حدود CPU)
+  await grab('cisa_kev', async () => {
     const res = await fetch('https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json', FETCH_OPTS);
-    const items = parseKev(await res.json().catch(() => null), weekAgo);
+    const text = (await res.text().catch(() => '')).slice(0, 3 * 1024 * 1024);
+    const items = parseKevText(text, weekAgo);
     items.forEach((t) => allThreats.push(t));
     return { count: items.length };
   });
-  void kev;
 
   await grab('urlhaus', async () => {
     const res = await fetch('https://urlhaus-api.abuse.ch/v1/urls/recent/', FETCH_OPTS);
-    const r = parseUrlhaus(await res.json().catch(() => null));
+    const text = (await res.text().catch(() => '')).slice(0, 1536 * 1024);
+    const r = parseUrlhausText(text);
     r.threats.forEach((t) => allThreats.push(t));
     r.rules.forEach((x) => allRules.push(x));
     return { count: r.threats.length };

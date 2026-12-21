@@ -2,6 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { webcrypto } from 'node:crypto';
+// توافق Node قديم في بيئات البناء (globalThis.crypto ناقص قبل 19)
+if (!globalThis.crypto?.subtle) globalThis.crypto = webcrypto;
 import { withSecurityHeaders, screenRequest, selfAudit } from '../src/shield/guardian.js';
 import { handleShield } from '../src/shield/routes.js';
 
@@ -116,13 +119,15 @@ test('page: shield UI files exist with complete AR/EN strings', () => {
   assert.deepEqual(keysOf(arBlock), keysOf(enBlock), 'AR and EN keys must match exactly');
 });
 
-test('page: worker routes wired (shield page + api + daily cron)', () => {
+test('page: worker routes wired (shield page + api + daily cron + weekly preserved)', () => {
   const worker = fs.readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
   const wrangler = fs.readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
   assert.ok(worker.includes("'/api/shield/'"), 'shield API route wired');
   assert.ok(worker.includes("'/shield'"), 'shield page route wired');
   assert.ok(worker.includes('shieldDailyResearch'), 'daily researcher wired');
-  assert.ok(worker.includes('event.cron'), 'cron dispatch by schedule');
-  assert.ok(wrangler.includes('"0 2 * * *"'), 'daily cron trigger configured');
-  assert.ok(wrangler.includes('"0 3 * * 1"'), 'weekly cron preserved');
+  assert.ok(worker.includes('getUTCDay() === 1'), 'weekly chain gated to Mondays (cadence preserved)');
+  assert.ok(worker.includes('weeklyUpdate'), 'weekly update chain preserved');
+  // cron واحد بس: الحد لكل الحساب (5 على الخطة المجانية) والمشاريع التانية بتاخد منه
+  const crons = JSON.parse(wrangler.replace(/\/\/.*$/gm, '')).triggers.crons;
+  assert.deepEqual(crons, ['0 2 * * *'], 'exactly one daily cron trigger');
 });
