@@ -17,6 +17,7 @@ import { handleFeedback, handleOutcome, handleTranscribe, handleTts, jsonRespons
 import { QuotaDO } from './src/quota-do.js';
 export { QuotaDO };
 import { weeklyUpdate, handleModels } from './src/weekly.js';
+import { handleVersion } from './src/version.js';
 import { weeklyDigest } from './src/agents/weekly-analyst.js';
 import { rateLimited, tooMany, dailyQuota, safeEqual, signSession, verifySession } from './src/agents/watchdog.js';
 import { researchPopular } from './src/agents/phone-researcher.js';
@@ -446,6 +447,8 @@ async function routeRequest(request, env, ctx) {
       return post(() => (rateLimited(request, 'analyze') ? tooMany() : handleAppAnalyze(request, env, ctx)));
     }
     if (url.pathname === '/api/models') return handleModels(env);
+    // نقطة التحديثات الموحدة: الأبلكيشن + الشيلد + مايند سمارت بيستجوها دوريًا (GET عام خفيف)
+    if (url.pathname === '/api/version') return handleVersion(env);
     // ── Dooz Shield: صفحة الحماية + مسارات الفحص (جديدة بالكامل، الحدود القائمة ما اتلمستش) ──
     if (url.pathname.startsWith('/api/shield/')) {
       if (url.pathname === '/api/shield/research') {

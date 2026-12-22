@@ -5,6 +5,7 @@
   const S = {
     ar: {
       home: 'الموقع الرئيسي',
+      dlApp: '⬇ حمّل التطبيق',
       heroTitle: 'درع الحماية — فحص وحماية',
       heroSub: 'افحص أي رابط أو ملف أو APK قبل ما تفتحه أو تثبّته — كشف التهديد بالتحديد مع الدليل، وحماية مستمرة للموقع والعقل من الهجمات والثغرات.',
       badgeResearch: 'باحث محدَّث يوميًا',
@@ -44,6 +45,7 @@
     },
     en: {
       home: 'Main site',
+      dlApp: '⬇ Get the app',
       heroTitle: 'The Shield — scan & protect',
       heroSub: 'Scan any link, file, or APK before you open or install it — the exact threat with evidence, plus continuous protection of the site and brain against attacks and vulnerabilities.',
       badgeResearch: 'Researcher updated daily',
@@ -112,6 +114,7 @@
     $('status-title').textContent = L.statusTitle;
     $('footer-note').textContent = L.footer;
     $('link-home2').textContent = L.backHome;
+    $('dl-app').textContent = L.dlApp;
     try { localStorage.setItem('dooz_shield_lang', lang); } catch (_) {}
   }
 
