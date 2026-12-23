@@ -18,6 +18,7 @@ import { QuotaDO } from './src/quota-do.js';
 export { QuotaDO };
 import { weeklyUpdate, handleModels } from './src/weekly.js';
 import { handleVersion } from './src/version.js';
+import { handleZimilChat } from './src/zimil.js';
 import { weeklyDigest } from './src/agents/weekly-analyst.js';
 import { rateLimited, tooMany, dailyQuota, safeEqual, signSession, verifySession } from './src/agents/watchdog.js';
 import { researchPopular } from './src/agents/phone-researcher.js';
@@ -449,6 +450,8 @@ async function routeRequest(request, env, ctx) {
     if (url.pathname === '/api/models') return handleModels(env);
     // نقطة التحديثات الموحدة: الأبلكيشن + الشيلد + مايند سمارت بيستجوها دوريًا (GET عام خفيف)
     if (url.pathname === '/api/version') return handleVersion(env);
+    // دردشة Zimil للزوار — تمرير للسيرفر السري (ZIMIL_GUEST_URL في البيئة بس)
+    if (url.pathname === '/api/zimil-chat') return post(() => handleZimilChat(request, env));
     // ── Dooz Shield: صفحة الحماية + مسارات الفحص (جديدة بالكامل، الحدود القائمة ما اتلمستش) ──
     if (url.pathname.startsWith('/api/shield/')) {
       if (url.pathname === '/api/shield/research') {

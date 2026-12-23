@@ -21,6 +21,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;800&display=swap" rel="stylesheet">
 <script src="/i18n.js?v=1"></script>
+<script src="/zimil-widget.js" defer></script>
 <style>
   :root {
     --bg: #070b1a;
@@ -89,6 +90,17 @@
   /* بطاقات الهيدر: التطبيق + الدرع — جنب بعض ومنسقة، وفوق بعض على الموبايل */
   .head-cards {
     display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0 2px;
+  }
+  /* كل كارت: اسم المنتج + كلمتين عن وظيفته — الاسم LTR عشان الانجليزي ما يتكسرش */
+  .app-hook .cname {
+    direction: ltr; unicode-bidi: isolate;
+    font-family: 'Poppins', 'Segoe UI', Arial, sans-serif;
+    font-size: 15px; font-weight: 800; letter-spacing: .04em; color: var(--cyan);
+  }
+  .app-hook .cfn {
+    font-size: 13.5px; font-weight: 700;
+    background: linear-gradient(90deg, var(--cyan), var(--violet) 60%, var(--pink));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
   }
   .app-hook {
     margin: 0; display: flex; flex-direction: column; align-items: center; gap: 3px;
@@ -336,8 +348,12 @@ html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
     <div class="tagline">لتشخيص مشاكل وأعطال الهواتف</div>
     <p>اشرح مشكلة موبايلك واعرف السبب والحل في دقايق</p>
     <div class="head-cards">
-      <div class="app-hook"><b>تشخيص أدق</b><span>حمّل التطبيق وفحص موبايلك من جوه</span></div>
-      <div class="app-hook"><a href="/shield"><b>🛡️ درع الحماية — Dooz Shield</b><span>افحص أي رابط أو ملف أو APK قبل ما تفتحه أو تثبّته</span></a></div>
+      <a class="app-hook" href="https://github.com/fahdoozsource/app-fix-phone/releases/download/apk-latest/DooZ-FIX-PHONE.apk" rel="noopener">
+        <b class="cname">DooZ FIX PHONE</b><span class="cfn">تشخيص أدق</span><span>حمّل التطبيق وفحص موبايلك من جوه</span>
+      </a>
+      <a class="app-hook" href="/shield">
+        <b class="cname">🛡️ Dooz Shield</b><span class="cfn">درع الحماية</span><span>افحص أي رابط أو ملف أو APK قبل ما تفتحه أو تثبّته</span>
+      </a>
     </div>
   </div>
 
