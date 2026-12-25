@@ -12,7 +12,9 @@ const RATE = {
   analyze: { max: 20, windowMs: 60 * 60 * 1000 },
   // مسارات الشيلد (جديدة) — بوابتان مستقلتان، والحدود القديمة ما اتلمستش
   shieldScan: { max: 20, windowMs: 60 * 60 * 1000 },
-  shieldProbe: { max: 10, windowMs: 60 * 60 * 1000 }
+  shieldProbe: { max: 10, windowMs: 60 * 60 * 1000 },
+  // دردشة Zimil للزوار (إضافة جديدة) — البوابة الوحيدة للمحادثة، والباقي زي ما هو
+  zimil: { max: 20, windowMs: 60 * 60 * 1000 }
 };
 const hits = new Map();
 let lastSweep = 0;
