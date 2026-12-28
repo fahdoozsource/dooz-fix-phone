@@ -1,92 +1,273 @@
-// ويدجت «اسأل Zimil Ai» — خفيفة ومستقلة: بتبني واجهتها بنفسها وبتكلم /api/zimil-chat بس.
-// الأمان: مفيش أي مفاتيح هنا، ومفيش أي اتصال غير مسارنا — الرابط السري على السيرفر بس.
+// «اسأل Zimil Ai» — فقاعة دائره عائمة زي الماسنجر.
+// الدائرة بتتحرك بالماوس أو اللمس، ومكانها بيتحفظ في المتصفح بين صفحات الموقع.
+// مفيش أي مفاتيح هنا: الدردشة بتتكلم مع /api/zimil-chat والسيرفر بيحتفظ بالرابط السري.
 (() => {
   'use strict';
 
   const MAX = 600;
+  const POSITION_KEY = 'dfp_zimil_position_v1';
+  const MARGIN = 8;
+  const DRAG_THRESHOLD = 6;
   const S = {
     ar: {
-      title: 'Zimil Ai — المساعد الذكي', welcome: 'أهلاً 👋 اسألني عن أي حاجة — الموقع، تشخيص الموبايلات، أو أي سؤال عام.',
-      ph: 'اكتب سؤالك... (600 حرف كحد أقصى)', send: 'إرسال', thinking: 'بيفكر... ⏳',
-      errNet: 'حصلت مشكلة في الاتصال. حاول تاني.', errRate: 'الحد المؤقت للزوار — استنى شوية وجرّب تاني 🙏',
-      errDown: 'الخدمة نايمة دلوقتي — جرّب بعد شوية 😴', errLong: 'الرسالة أطول من 600 حرف — اختصرها شوية 🙏'
+      fab: 'اسأل Zimil Ai',
+      move: 'اسحب الدائرة لتحريكها — اضغط لفتح الدردشة',
+      title: 'Zimil Ai — المساعد الذكي',
+      welcome: 'أهلاً 👋 اسألني عن أي حاجة — الموقع، تشخيص الموبايلات، أو أي سؤال عام.',
+      ph: 'اكتب سؤالك... (600 حرف كحد أقصى)',
+      send: 'إرسال',
+      close: 'إغلاق',
+      thinking: 'بيفكر... ⏳',
+      errNet: 'حصلت مشكلة في الاتصال. حاول تاني.',
+      errRate: 'الحد المؤقت للزوار — استنى شوية وجرّب تاني 🙏',
+      errDown: 'الخدمة نايمة دلوقتي — جرّب بعد شوية 😴',
+      errLong: 'الرسالة أطول من 600 حرف — اختصرها شوية 🙏'
     },
     en: {
-      title: 'Zimil Ai — smart assistant', welcome: 'Hi 👋 Ask me anything — the site, phone diagnosis, or any general question.',
-      ph: 'Type your question... (max 600 chars)', send: 'Send', thinking: 'Thinking... ⏳',
-      errNet: 'Connection problem. Try again.', errRate: 'Guest rate limit — wait a bit and retry 🙏',
-      errDown: 'The service is sleeping right now — try again later 😴', errLong: 'Message is over 600 chars — shorten it 🙏'
+      fab: 'Ask Zimil Ai',
+      move: 'Drag the circle to move it — tap to open chat',
+      title: 'Zimil Ai — smart assistant',
+      welcome: 'Hi 👋 Ask me anything — the site, phone diagnosis, or any general question.',
+      ph: 'Type your question... (max 600 chars)',
+      send: 'Send',
+      close: 'Close',
+      thinking: 'Thinking... ⏳',
+      errNet: 'Connection problem. Try again.',
+      errRate: 'Guest rate limit — wait a bit and retry 🙏',
+      errDown: 'The service is sleeping right now — try again later 😴',
+      errLong: 'Message is over 600 chars — shorten it 🙏'
     }
   };
   const L = () => (String(document.documentElement.lang || 'ar').toLowerCase().startsWith('ar') ? S.ar : S.en);
-
-  const css = `
-#zimilBtn{position:fixed;left:16px;bottom:16px;z-index:9999;display:inline-flex;align-items:center;gap:8px;
-  padding:12px 20px;border-radius:999px;border:1px solid rgba(34,211,238,.45);cursor:pointer;font:700 15px Tahoma,'Segoe UI',Arial,sans-serif;
-  color:#e8edff;background:linear-gradient(135deg,rgba(34,211,238,.9),rgba(139,92,246,.9));box-shadow:0 10px 30px rgba(0,0,0,.45);transition:.2s}
-#zimilBtn:hover{transform:translateY(-2px)}
-#zimilPanel{position:fixed;left:16px;bottom:76px;z-index:10000;width:340px;max-width:calc(100vw - 32px);height:460px;max-height:calc(100vh - 110px);
-  display:none;flex-direction:column;border-radius:18px;overflow:hidden;color:#e8edff;
-  background:rgba(13,19,40,.97);border:1px solid rgba(120,150,255,.25);box-shadow:0 24px 70px rgba(0,0,0,.55);
-  font:14px/1.9 Tahoma,'Segoe UI',Arial,sans-serif}
-#zimilPanel.open{display:flex}
-.z-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;
-  background:linear-gradient(135deg,rgba(34,211,238,.18),rgba(139,92,246,.18));border-bottom:1px solid rgba(120,150,255,.18)}
-.z-head b{font-size:14.5px}
-.z-close{background:none;border:none;color:#93a0c9;font-size:18px;cursor:pointer;padding:2px 8px}
-.z-msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
-.z-b{max-width:86%;padding:9px 13px;border-radius:14px;white-space:pre-wrap;word-break:break-word}
-.z-bot{background:rgba(34,211,238,.12);border:1px solid rgba(34,211,238,.22);align-self:flex-start}
-.z-me{background:rgba(139,92,246,.22);border:1px solid rgba(139,92,246,.35);align-self:flex-end}
-.z-err{background:rgba(244,114,182,.12);border:1px solid rgba(244,114,182,.3);align-self:flex-start;color:#f9a8d4}
-.z-form{display:flex;align-items:center;gap:8px;padding:10px;border-top:1px solid rgba(120,150,255,.18)}
-.z-form input{flex:1;padding:10px 12px;border-radius:12px;border:1px solid rgba(120,150,255,.25);
-  background:rgba(8,12,30,.8);color:#e8edff;font:14px Tahoma,'Segoe UI',Arial,sans-serif;outline:none}
-.z-form input:focus{border-color:rgba(34,211,238,.6)}
-.z-send{padding:10px 16px;border-radius:12px;border:none;cursor:pointer;font:700 14px Tahoma,'Segoe UI',Arial,sans-serif;
-  color:#06101f;background:linear-gradient(135deg,#22d3ee,#8b5cf6)}
-.z-send:disabled{opacity:.5;cursor:not-allowed}
-.z-count{font-size:11px;color:#93a0c9;text-align:center;padding:0 10px 6px}
-`;
+  const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 
   function el(tag, cls, text) {
-    const n = document.createElement(tag);
-    if (cls) n.className = cls;
-    if (text != null) n.textContent = text;
-    return n;
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null) node.textContent = text;
+    return node;
   }
 
-  let built = false, btn, panel, msgs, input, sendBtn, countEl;
+  let built = false;
+  let btn, panel, msgs, input, sendBtn, countEl, titleEl, closeBtn, welcomeEl;
+  let drag = null;
+  let lastDragEnd = 0;
+  let savedPosition = null;
+
+  function bounds() {
+    const width = btn.offsetWidth || 56;
+    const height = btn.offsetHeight || 56;
+    return {
+      minX: MARGIN,
+      minY: MARGIN,
+      maxX: Math.max(MARGIN, window.innerWidth - width - MARGIN),
+      maxY: Math.max(MARGIN, window.innerHeight - height - MARGIN)
+    };
+  }
+
+  function positionPanel() {
+    if (!panel || !btn || !panel.classList.contains('open')) return;
+    const b = btn.getBoundingClientRect();
+    const width = panel.offsetWidth || Math.min(340, window.innerWidth - 32);
+    const height = panel.offsetHeight || Math.min(460, window.innerHeight - 110);
+    const maxX = Math.max(MARGIN, window.innerWidth - width - MARGIN);
+    const maxY = Math.max(MARGIN, window.innerHeight - height - MARGIN);
+    let x = clamp(b.left, MARGIN, maxX);
+    let y = b.top - height - 12;
+    if (y < MARGIN) y = b.bottom + 12;
+    y = clamp(y, MARGIN, maxY);
+    panel.style.left = Math.round(x) + 'px';
+    panel.style.top = Math.round(y) + 'px';
+    panel.style.right = 'auto';
+    panel.style.bottom = 'auto';
+  }
+
+  function setPosition(x, y) {
+    const b = bounds();
+    const nextX = clamp(Number.isFinite(x) ? x : b.minX, b.minX, b.maxX);
+    const nextY = clamp(Number.isFinite(y) ? y : b.minY, b.minY, b.maxY);
+    btn.style.left = Math.round(nextX) + 'px';
+    btn.style.top = Math.round(nextY) + 'px';
+    btn.style.right = 'auto';
+    btn.style.bottom = 'auto';
+    positionPanel();
+  }
+
+  function readSavedPosition() {
+    try {
+      const value = JSON.parse(localStorage.getItem(POSITION_KEY) || 'null');
+      if (value && Number.isFinite(value.x) && Number.isFinite(value.y)) {
+        return { x: clamp(value.x, 0, 1), y: clamp(value.y, 0, 1) };
+      }
+    } catch (_) { /* المتصفح ممكن يمنع localStorage — السحب يفضل شغال */ }
+    return null;
+  }
+
+  function savePosition() {
+    const rect = btn.getBoundingClientRect();
+    const b = bounds();
+    const rangeX = Math.max(1, b.maxX - b.minX);
+    const rangeY = Math.max(1, b.maxY - b.minY);
+    savedPosition = {
+      x: clamp((rect.left - b.minX) / rangeX, 0, 1),
+      y: clamp((rect.top - b.minY) / rangeY, 0, 1)
+    };
+    try { localStorage.setItem(POSITION_KEY, JSON.stringify(savedPosition)); } catch (_) {}
+  }
+
+  function restorePosition() {
+    if (!savedPosition) return;
+    const b = bounds();
+    setPosition(b.minX + savedPosition.x * (b.maxX - b.minX), b.minY + savedPosition.y * (b.maxY - b.minY));
+  }
+
+  function refreshStrings() {
+    if (!btn) return;
+    const T = L();
+    const isArabic = T === S.ar;
+    btn.setAttribute('aria-label', T.fab);
+    btn.setAttribute('title', T.move);
+    btn.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown ArrowLeft ArrowRight');
+    panel.setAttribute('aria-label', T.title);
+    panel.dir = isArabic ? 'rtl' : 'ltr';
+    titleEl.textContent = T.title;
+    closeBtn.setAttribute('aria-label', T.close);
+    input.placeholder = T.ph;
+    input.setAttribute('aria-label', T.ph);
+    sendBtn.textContent = T.send;
+    welcomeEl.textContent = T.welcome;
+  }
+
+  function togglePanel() {
+    const open = panel.classList.toggle('open');
+    btn.setAttribute('aria-expanded', String(open));
+    if (open) {
+      positionPanel();
+      input.focus();
+    }
+  }
+
+  function bubble(cls, text) {
+    const node = el('div', 'z-b ' + cls, text);
+    msgs.appendChild(node);
+    msgs.scrollTop = msgs.scrollHeight;
+    return node;
+  }
+
+  async function send() {
+    const text = input.value.trim();
+    if (!text || sendBtn.disabled) return;
+    const T = L();
+    if (text.length > MAX) { bubble('z-err', T.errLong); return; }
+    bubble('z-me', text);
+    input.value = '';
+    countEl.textContent = '0/' + MAX;
+    sendBtn.disabled = true;
+    const waiting = bubble('z-bot', T.thinking);
+    try {
+      const res = await fetch('/api/zimil-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text })
+      });
+      const data = await res.json().catch(() => null);
+      waiting.remove();
+      if (res.ok && data && data.reply) {
+        bubble('z-bot', data.reply);
+      } else {
+        const code = data && data.code;
+        const message = code === 'rate' ? T.errRate : code === 'down' ? T.errDown : code === 'too_long' ? T.errLong : (data && data.error) || T.errNet;
+        bubble('z-err', message);
+      }
+    } catch (_) {
+      waiting.remove();
+      bubble('z-err', T.errNet);
+    } finally {
+      sendBtn.disabled = false;
+      input.focus();
+    }
+  }
+
+  function onPointerDown(event) {
+    if (event.button != null && event.button !== 0) return;
+    const rect = btn.getBoundingClientRect();
+    drag = {
+      id: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      offsetX: event.clientX - rect.left,
+      offsetY: event.clientY - rect.top,
+      moved: false
+    };
+    try { btn.setPointerCapture(event.pointerId); } catch (_) {}
+  }
+
+  function onPointerMove(event) {
+    if (!drag || event.pointerId !== drag.id) return;
+    const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
+    if (!drag.moved && distance < DRAG_THRESHOLD) return;
+    drag.moved = true;
+    btn.classList.add('dragging');
+    setPosition(event.clientX - drag.offsetX, event.clientY - drag.offsetY);
+    event.preventDefault();
+  }
+
+  function onPointerEnd(event) {
+    if (!drag || event.pointerId !== drag.id) return;
+    const moved = drag.moved;
+    drag = null;
+    btn.classList.remove('dragging');
+    if (moved) {
+      lastDragEnd = Date.now();
+      savePosition();
+    }
+    try {
+      if (btn.hasPointerCapture(event.pointerId)) btn.releasePointerCapture(event.pointerId);
+    } catch (_) {}
+  }
+
+  function onButtonKeydown(event) {
+    const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    const direction = directions[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    const step = event.shiftKey ? 24 : 12;
+    const rect = btn.getBoundingClientRect();
+    setPosition(rect.left + direction[0] * step, rect.top + direction[1] * step);
+    savePosition();
+  }
 
   function build() {
     if (built) return;
     built = true;
-    const st = document.createElement('style');
-    st.textContent = css;
-    document.head.appendChild(st);
 
-    btn = el('button', null, '✨ اسأل Zimil Ai');
+    btn = el('button');
     btn.id = 'zimilBtn';
     btn.type = 'button';
-    btn.setAttribute('aria-label', 'اسأل Zimil Ai');
+    const icon = el('span', 'z-icon', '💬');
+    icon.setAttribute('aria-hidden', 'true');
+    btn.appendChild(icon);
 
     panel = el('div');
     panel.id = 'zimilPanel';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'false');
     const head = el('div', 'z-head');
-    const title = el('b', null, L().title);
-    const close = el('button', 'z-close', '✕');
-    close.type = 'button';
-    head.appendChild(title);
-    head.appendChild(close);
+    titleEl = el('b');
+    closeBtn = el('button', 'z-close', '✕');
+    closeBtn.type = 'button';
+    head.appendChild(titleEl);
+    head.appendChild(closeBtn);
 
     msgs = el('div', 'z-msgs');
+    welcomeEl = el('div', 'z-b z-bot');
+    msgs.appendChild(welcomeEl);
+
     const form = el('form', 'z-form');
     input = el('input');
     input.type = 'text';
     input.maxLength = MAX;
-    input.placeholder = L().ph;
-    input.setAttribute('aria-label', L().ph);
-    sendBtn = el('button', 'z-send', L().send);
+    sendBtn = el('button', 'z-send');
     sendBtn.type = 'submit';
     countEl = el('div', 'z-count', '0/' + MAX);
     form.appendChild(input);
@@ -99,56 +280,49 @@
     document.body.appendChild(panel);
     document.body.appendChild(btn);
 
-    const welcome = el('div', 'z-b z-bot', L().welcome);
-    msgs.appendChild(welcome);
+    savedPosition = readSavedPosition();
+    refreshStrings();
+    restorePosition();
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-controls', 'zimilPanel');
 
-    btn.addEventListener('click', () => {
-      panel.classList.toggle('open');
-      if (panel.classList.contains('open')) input.focus();
-    });
-    close.addEventListener('click', () => panel.classList.remove('open'));
-    input.addEventListener('input', () => { countEl.textContent = input.value.length + '/' + MAX; });
-    form.addEventListener('submit', (e) => { e.preventDefault(); send(); });
-  }
-
-  function bubble(cls, text) {
-    const b = el('div', 'z-b ' + cls, text);
-    msgs.appendChild(b);
-    msgs.scrollTop = msgs.scrollHeight;
-    return b;
-  }
-
-  async function send() {
-    const text = input.value.trim();
-    if (!text || sendBtn.disabled) return;
-    const T = L();
-    if (text.length > MAX) { bubble('z-err', T.errLong); return; }
-    bubble('z-me', text);
-    input.value = '';
-    countEl.textContent = '0/' + MAX;
-    sendBtn.disabled = true;
-    const wait = bubble('z-bot', T.thinking);
-    try {
-      const res = await fetch('/api/zimil-chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text })
-      });
-      const j = await res.json().catch(() => null);
-      wait.remove();
-      if (res.ok && j && j.reply) {
-        bubble('z-bot', j.reply);
-      } else {
-        const code = j && j.code;
-        const msg = code === 'rate' ? T.errRate : code === 'down' ? T.errDown : code === 'too_long' ? T.errLong : (j && j.error) || T.errNet;
-        bubble('z-err', msg);
+    btn.addEventListener('click', (event) => {
+      // بعد السحب بيجي click عادي — نمنعه عشان الدردشة ما تتفتحش بالخطأ
+      if (Date.now() - lastDragEnd < 400) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
       }
-    } catch (_) {
-      wait.remove();
-      bubble('z-err', T.errNet);
-    }
-    sendBtn.disabled = false;
-    input.focus();
+      togglePanel();
+    });
+    closeBtn.addEventListener('click', () => {
+      panel.classList.remove('open');
+      btn.setAttribute('aria-expanded', 'false');
+      btn.focus();
+    });
+    input.addEventListener('input', () => { countEl.textContent = input.value.length + '/' + MAX; });
+    form.addEventListener('submit', (event) => { event.preventDefault(); send(); });
+    btn.addEventListener('pointerdown', onPointerDown);
+    btn.addEventListener('pointermove', onPointerMove);
+    btn.addEventListener('pointerup', onPointerEnd);
+    btn.addEventListener('pointercancel', onPointerEnd);
+    btn.addEventListener('keydown', onButtonKeydown);
+    document.addEventListener('dooz:language', refreshStrings);
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && panel.classList.contains('open')) {
+        panel.classList.remove('open');
+        btn.setAttribute('aria-expanded', 'false');
+        btn.focus();
+      }
+    });
+    window.addEventListener('resize', () => {
+      if (savedPosition) restorePosition();
+      else {
+        const rect = btn.getBoundingClientRect();
+        setPosition(rect.left, rect.top);
+      }
+      positionPanel();
+    });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build);
