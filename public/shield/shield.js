@@ -116,6 +116,8 @@
     $('link-home2').textContent = L.backHome;
     $('dl-app').textContent = L.dlApp;
     try { localStorage.setItem('dooz_shield_lang', lang); } catch (_) {}
+    // الويدجت المشترك بياخد اللغة الجديدة من غير ما الصفحة تعيد تحميلها
+    document.dispatchEvent(new CustomEvent('dooz:language', { detail: lang }));
   }
 
   async function api(path, opts) {
